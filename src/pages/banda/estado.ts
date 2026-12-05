@@ -8,13 +8,13 @@
  * and return valid documents, so a bad document never breaks the page; the private data of workers saved in the public sheet by the
  * first version move to the private part (`necesitaMigrar`). A document with a higher `version` than `VERSION_BANDA` opens read-only.
  * Version 2 added the crew's goals (`metas`) and organization upgrades (`mejorasOrganizacion`); version 3, the goals' harm while active
- * (`perjuicio`) and revealed reward (`recompensa`); version 4, each milestone's harm until it is met (`HitoMeta.perjuicio`). An older app
- * would drop them on saving, so it opens a newer sheet read-only.
+ * (`perjuicio`) and revealed reward (`recompensa`); version 4, each milestone's harm until it is met (`HitoMeta.perjuicio`); version 5,
+ * notices the players cannot reject (`Aviso.obligatorio`). An older app would drop them on saving, so it opens a newer sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 4
+export const VERSION_BANDA = 5
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -192,6 +192,8 @@ export interface Aviso {
   recompensa: string
   /** Money paid into the treasury when it is fulfilled; null = no automatic payment */
   pago: number | null
+  /** The crew cannot turn it down (our rule): the players only accept it; the director can still withdraw it */
+  obligatorio: boolean
   estado: EstadoAviso
   /** What the crew has found out, in order */
   pistas: string[]
@@ -309,7 +311,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 4
+  version: 5
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -737,6 +739,7 @@ export function normalizarAviso(v: unknown): Aviso {
     lugar: str(r.lugar),
     recompensa: str(r.recompensa),
     pago: importe(r.pago),
+    obligatorio: r.obligatorio === true,
     estado: uno(r.estado, ESTADOS_AVISO, 'publicado'),
     pistas: arr(r.pistas).filter((p): p is string => typeof p === 'string' && !!p),
     publicadoEn: str(r.publicadoEn, new Date().toISOString()),

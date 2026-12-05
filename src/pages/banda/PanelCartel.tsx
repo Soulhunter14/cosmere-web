@@ -120,7 +120,9 @@ export function PanelCartel({ banda, secretos, editable, puedeActuar, dinero, ap
                 {puedeActuar && (
                   <>
                     <Button size="sm" icon={<Check size={15} aria-hidden />} onClick={() => ejecutar(aceptarAviso(a.id))}>Aceptar</Button>
-                    <Button size="sm" variant="ghost" icon={<X size={15} aria-hidden />} onClick={() => setConfirmar({ accion: 'rechazar', aviso: a })}>Rechazar</Button>
+                    {!a.obligatorio && (
+                      <Button size="sm" variant="ghost" icon={<X size={15} aria-hidden />} onClick={() => setConfirmar({ accion: 'rechazar', aviso: a })}>Rechazar</Button>
+                    )}
                   </>
                 )}
                 {editable && (
@@ -227,6 +229,7 @@ function TarjetaAviso({ aviso: a, origen, privado, dinero, acciones }: {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
           <Badge tone={tipo.tono}>{tipo.label}</Badge>
           {a.estado !== 'publicado' && <Badge tone={ESTADO_AVISO[a.estado].tono}>{ESTADO_AVISO[a.estado].label}</Badge>}
+          {a.obligatorio && a.estado === 'publicado' && <Badge tone="gold">Obligatorio</Badge>}
           {plazo && (
             <Badge tone={plazo.alerta ? 'rubi' : 'cuarzo'}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>

@@ -3,7 +3,7 @@
  * Spec: docs/banda/propuesta-cartel-misiones.md §5.4.
  */
 import { useState } from 'react'
-import { Button, ErrorMessage, Field, Input, Segmented, Select, Sheet, Textarea } from '../../components/ui'
+import { Button, ErrorMessage, Field, Input, Segmented, Select, Sheet, Switch, Textarea } from '../../components/ui'
 import { c, fs } from '../../theme'
 import { nuevoId, type Aviso, type AvisoPrivado, type Contacto, type TipoAviso, type VerdadRumor } from './estado'
 import {
@@ -39,6 +39,7 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, apli
   const [lugar, setLugar] = useState(aviso?.lugar ?? '')
   const [recompensa, setRecompensa] = useState(aviso?.recompensa ?? '')
   const [pago, setPago] = useState(textoImporte(aviso?.pago ?? null))
+  const [obligatorio, setObligatorio] = useState(aviso?.obligatorio ?? false)
   const [plazo, setPlazo] = useState(privado?.semanasRestantes != null ? String(privado.semanasRestantes) : '')
   const [verdad, setVerdad] = useState<VerdadRumor | null>(privado?.verdad ?? null)
   const [notas, setNotas] = useState(privado?.notas ?? '')
@@ -49,7 +50,7 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, apli
     const importe = leerCantidad(pago)
     const semanas = plazo.trim() ? Number(plazo) : null
     return {
-      tipo, titulo, texto, origenContacto, origenTexto, lugar, recompensa, pago: Number.isNaN(importe) ? null : importe,
+      tipo, titulo, texto, origenContacto, origenTexto, lugar, recompensa, pago: Number.isNaN(importe) ? null : importe, obligatorio,
       semanasRestantes: semanas === null || Number.isNaN(semanas) ? null : semanas,
     }
   }
@@ -115,6 +116,13 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, apli
         <Field label="Pago a la tesorería" hint="Se ingresa al cumplirlo. Vacío: nada automático.">
           <CampoCantidad valor={pago} onCambio={setPago} placeholder="150" />
         </Field>
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span style={{ display: 'grid', gap: 2 }}>
+            <span style={{ fontSize: fs.base, color: c.text }}>Obligatorio</span>
+            <span style={{ fontSize: fs.xs, color: c.muted }}>Los jugadores solo pueden aceptarlo, no rechazarlo. Tú sí puedes retirarlo.</span>
+          </span>
+          <Switch checked={obligatorio} onChange={() => setObligatorio((v) => !v)} label="Aviso obligatorio" />
+        </label>
 
         <div style={{ display: 'grid', gap: 14, paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
           <p style={{ fontSize: fs.sm, color: c.muted }}>Solo tú (nunca llega a los jugadores):</p>

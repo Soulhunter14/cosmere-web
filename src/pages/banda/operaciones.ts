@@ -877,6 +877,8 @@ export interface DatosAviso {
   lugar: string
   recompensa: string
   pago: number | null
+  /** The players cannot reject it */
+  obligatorio: boolean
   /** Weeks before it expires (private: only the director knows it); null = no deadline */
   semanasRestantes: number | null
 }
@@ -895,6 +897,7 @@ const limpiarAviso = (d: DatosAviso) => {
   return {
     tipo: d.tipo, titulo, texto: d.texto.trim(), origenContacto: d.origenContacto, origenTexto: d.origenContacto ? '' : d.origenTexto.trim(),
     lugar: d.lugar.trim(), recompensa: d.recompensa.trim(), pago: d.pago === null || d.pago === 0 ? null : redondear(d.pago),
+    obligatorio: d.obligatorio,
   }
 }
 
@@ -968,6 +971,7 @@ export const aceptarAviso = (id: string): OpBanda => (doc, ctx) => {
 export const rechazarAviso = (id: string): OpBanda => (doc, ctx) => {
   const a = avisoAbierto(doc, id)
   if (a.estado === 'aceptado') throw new ErrorBanda('La banda ya lo ha aceptado: ahora solo el director puede cerrarlo.')
+  if (a.obligatorio) throw new ErrorBanda('Este aviso es obligatorio: la banda no puede rechazarlo.')
   return conBanda(doc, anotar(cambiarAviso(doc.banda, id, { estado: 'rechazado', decididoEn: ctx.ahora, cerradoEn: ctx.ahora }), ctx, {
     tipo: 'cartel', objetivo: a.titulo, motivo: `La banda rechaza: ${nombreAviso(a)}`,
   }))

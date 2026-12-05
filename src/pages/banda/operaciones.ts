@@ -9,9 +9,10 @@
  */
 import type { Era } from '../../types'
 import { enEra, type CatalogoBanda, type MejoraOrganizacionDef } from '../../lib/banda/tipos'
+import { isAvailable } from '../../worlds'
 import {
   MAX_REGISTRO, avisoCerrado, bandaNueva, juntarEnAlmacen, loteCerrado, metaCumplida, nombreLote, nuevoId, recortarCartel,
-  type Actor, type MejoraOrganizacion, type MetaBanda, type Aviso, type AvisoPrivado, type BandaEstado, type TipoAviso, type BandaSecretos, type Conservacion, type Contacto, type EstadoRefugio, type MejoraRefugio, type Mercancia,
+  type Actor, type MejoraOrganizacion, type MetaBanda, type RecompensaMeta, type Aviso, type AvisoPrivado, type BandaEstado, type TipoAviso, type BandaSecretos, type Conservacion, type Contacto, type EstadoRefugio, type MejoraRefugio, type Mercancia,
   type Movimiento, type Refugio, type ReputacionConocida, type Trabajador, type TrabajadorPrivado, type VisibilidadFaccion,
 } from './estado'
 
@@ -1057,12 +1058,16 @@ export interface DatosMeta {
   /** In order; a milestone that keeps its id keeps whether it was met */
   hitos: { id?: string; texto: string }[]
   asignadaA: { characterId: number; nombre: string }[]
+  /** What the crew suffers while it is active */
+  perjuicio: string
+  /** The hidden reward (director's private part); null = not decided yet */
+  recompensa: RecompensaMeta | null
 }
 
 export const metasActivas = (b: BandaEstado) => b.metas.filter((m) => m.estado === 'activa')
 
-/** Official: a crew carries as many organization goals at once as its scale */
-export const topeMetas = (b: BandaEstado) => b.escala
+/** Active goals at once: the catalog's cap (our rule: 3), or as many as the scale (the book) */
+export const topeMetas = (b: BandaEstado, cat: CatalogoBanda) => cat.metasMaximas ?? b.escala
 
 /** «Kelsier y Vin» */
 export const nombresAsignados = (m: Pick<MetaBanda, 'asignadaA'>) => {
@@ -1085,6 +1090,47 @@ export function motivoMejoraNoDisponible(b: BandaEstado, def: MejoraOrganizacion
   return null
 }
 
+/** The refuge upgrades a refuge can still get: the same rule as building one (Movilidad comes with the vehicle) */
+export const mejorasPosiblesEn = (refugio: Refugio | undefined, cat: CatalogoBanda, era: Era | null) =>
+  !refugio ? [] : cat.mejorasRefugio.filter((d) => {
+    if (!isAvailable(d, era) || d.coste.length === 0) return false
+    const hecha = refugio.mejoras.find((m) => m.mejora === d.id)
+    return !hecha || (hecha.estado !== 'en-obra' && hecha.nivel < d.coste.length)
+  })
+
+/**
+ * The name the players will read: the director's, or the upgrade's own («Escondrijo en La Garza», «Reclutamiento»). Empty when an
+ * own reward has no name yet
+ */
+export function nombreRecompensa(r: RecompensaMeta, b: BandaEstado, cat: CatalogoBanda): string {
+  if (r.nombre.trim()) return r.nombre.trim()
+  if (r.tipo === 'mejora-organizacion') {
+    return r.mejora && r.mejora !== 'propia' ? (cat.mejorasOrganizacion.find((d) => d.id === r.mejora)?.nombre ?? '') : ''
+  }
+  if (r.tipo === 'mejora-refugio') {
+    const refugio = b.refugios.find((x) => x.id === r.refugioId)
+    const mejora = cat.mejorasRefugio.find((d) => d.id === r.mejoraRefugio)
+    return mejora ? `${mejora.nombre}${refugio ? ` en ${refugio.nombre}` : ''}` : ''
+  }
+  return ''
+}
+
+/** A reward that can be given as it is, or the reason it cannot */
+function validarRecompensa(r: RecompensaMeta, b: BandaEstado, cat: CatalogoBanda): void {
+  if (r.tipo === 'otra' && !r.nombre.trim()) throw new ErrorBanda('Escribe cuál es la recompensa.')
+  if (r.tipo === 'mejora-refugio') {
+    if (!b.refugios.some((x) => x.id === r.refugioId)) throw new ErrorBanda('Elige el refugio de la recompensa.')
+    if (!cat.mejorasRefugio.some((d) => d.id === r.mejoraRefugio)) throw new ErrorBanda('Elige la mejora de refugio de la recompensa.')
+  }
+  if (r.tipo === 'mejora-organizacion') {
+    if (r.mejora === 'propia') {
+      if (!r.nombre.trim()) throw new ErrorBanda('Pon nombre a la mejora única.')
+    } else if (!cat.mejorasOrganizacion.some((d) => d.id === r.mejora)) {
+      throw new ErrorBanda('Elige la mejora de organización de la recompensa.')
+    }
+  }
+}
+
 const conMeta = (b: BandaEstado, metaId: string, activa = true): MetaBanda => {
   const meta = b.metas.find((m) => m.id === metaId)
   if (!meta) throw new ErrorBanda('Esa meta ya no existe.')
@@ -1095,7 +1141,23 @@ const conMeta = (b: BandaEstado, metaId: string, activa = true): MetaBanda => {
 const cambiarMeta = (b: BandaEstado, metaId: string, cambio: Partial<MetaBanda>): BandaEstado =>
   ({ ...b, metas: b.metas.map((m) => (m.id === metaId ? { ...m, ...cambio } : m)) })
 
-/** Creates a goal (if the scale leaves room for one more) or edits an active one */
+/** The private part with a goal's hidden reward set (or taken away) */
+function conRecompensa(s: BandaSecretos, metaId: string, r: RecompensaMeta | null): BandaSecretos {
+  const recompensasMetas = { ...s.recompensasMetas }
+  // Drop what the chosen kind does not use (the sheet keeps the other kinds' choices while the director switches between them)
+  if (r) {
+    recompensasMetas[metaId] = {
+      ...r,
+      mejora: r.tipo === 'mejora-organizacion' ? r.mejora : null,
+      refugioId: r.tipo === 'otra' ? null : r.refugioId,
+      mejoraRefugio: r.tipo === 'otra' ? null : r.mejoraRefugio,
+      yaHecha: r.tipo === 'otra' ? false : r.yaHecha,
+    }
+  } else delete recompensasMetas[metaId]
+  return { ...s, recompensasMetas }
+}
+
+/** Creates a goal (if there is room for one more) or edits an active one; its reward goes to the private part, unseen by the players */
 export const guardarMeta = (datos: DatosMeta): OpBanda => {
   const idNuevo = nuevoId()
   const idsHitos = datos.hitos.map((h) => h.id ?? nuevoId())
@@ -1110,21 +1172,30 @@ export const guardarMeta = (datos: DatosMeta): OpBanda => {
         return { ...h, hecho: antes?.hecho ?? false, en: antes?.en ?? null }
       })
     if (!hitos.length) throw new ErrorBanda('Añade al menos un hito.')
+    if (datos.recompensa) validarRecompensa(datos.recompensa, doc.banda, ctx.catalogo)
     const asignadaA = datos.asignadaA.filter((p, i, todos) => todos.findIndex((x) => x.characterId === p.characterId) === i)
     const quien = nombresAsignados({ asignadaA })
+    const perjuicio = datos.perjuicio.trim()
     if (previo) {
-      const b = cambiarMeta(doc.banda, previo.id, { titulo, descripcion: datos.descripcion.trim(), hitos, asignadaA })
-      return conBanda(doc, anotar(b, ctx, { tipo: 'meta', objetivo: titulo, motivo: `Meta editada: ${titulo}${quien ? ` · la lleva ${quien}` : ''}` }))
+      const b = cambiarMeta(doc.banda, previo.id, { titulo, descripcion: datos.descripcion.trim(), hitos, asignadaA, perjuicio })
+      return {
+        banda: anotar(b, ctx, { tipo: 'meta', objetivo: titulo, motivo: `Meta editada: ${titulo}${quien ? ` · la lleva ${quien}` : ''}` }),
+        secretos: conRecompensa(doc.secretos, previo.id, datos.recompensa),
+      }
     }
-    const tope = topeMetas(doc.banda)
+    const tope = topeMetas(doc.banda, ctx.catalogo)
     if (metasActivas(doc.banda).length >= tope) {
-      throw new ErrorBanda(`Con escala ${doc.banda.escala}, la banda persigue como máximo ${tope} ${tope === 1 ? 'meta' : 'metas'} a la vez.`)
+      throw new ErrorBanda(`La banda persigue como máximo ${tope} ${tope === 1 ? 'meta' : 'metas'} a la vez: concluye o abandona una antes.`)
     }
     const meta: MetaBanda = {
-      id: idNuevo, titulo, descripcion: datos.descripcion.trim(), hitos, asignadaA, estado: 'activa', creadaEn: ctx.ahora, cerradaEn: null,
+      id: idNuevo, titulo, descripcion: datos.descripcion.trim(), hitos, asignadaA, estado: 'activa', perjuicio, recompensa: null,
+      creadaEn: ctx.ahora, cerradaEn: null,
     }
     const b = { ...doc.banda, metas: [meta, ...doc.banda.metas] }
-    return conBanda(doc, anotar(b, ctx, { tipo: 'meta', objetivo: titulo, motivo: `Nueva meta: ${titulo}${quien ? ` · la lleva ${quien}` : ''}` }))
+    return {
+      banda: anotar(b, ctx, { tipo: 'meta', objetivo: titulo, motivo: `Nueva meta: ${titulo}${quien ? ` · la lleva ${quien}` : ''}` }),
+      secretos: conRecompensa(doc.secretos, idNuevo, datos.recompensa),
+    }
   }
 }
 
@@ -1143,68 +1214,59 @@ export const marcarHito = (metaId: string, hitoId: string, hecho: boolean): OpBa
   }))
 }
 
-export interface DatosConclusion {
-  /** Id of the catalog's organization upgrade, or 'propia' */
-  mejora: string
-  /** Only an own upgrade */
-  nombre?: string
-  /** What exactly the crew gets */
-  detalle: string
-  /** «Refugio» on a refuge the crew already has: the upgrade it gets for free */
-  refugio?: { refugioId: string; mejoraRefugio: string; yaHecha: boolean; nombre?: string; efecto?: string }
-}
-
 /**
- * Concludes a goal whose milestones are all met: the crew gets the organization upgrade the director picks. «Reclutamiento» raises the
- * scale by 1; «Refugio» on an existing refuge adds the chosen upgrade for free (a new refuge is created afterwards on its tab)
+ * Concludes a goal whose milestones are all met and reveals its reward (the hidden one, or the one the director changes it to now):
+ * a free refuge upgrade is built; an organization upgrade is kept on the sheet («Reclutamiento» raises the scale, «Refugio» on a refuge
+ * adds the chosen upgrade); anything else is only told (a worker or a contact is added by hand on its tab)
  */
-export const concluirMeta = (metaId: string, datos: DatosConclusion): OpBanda => {
+export const concluirMeta = (metaId: string, recompensa: RecompensaMeta): OpBanda => {
   const idMejora = nuevoId()
   const idMejoraRefugio = nuevoId()
   return (doc, ctx) => {
     const meta = conMeta(doc.banda, metaId)
     if (!metaCumplida(meta)) throw new ErrorBanda(`A «${meta.titulo}» aún le faltan hitos por cumplir.`)
-    const def = datos.mejora === 'propia' ? null : ctx.catalogo.mejorasOrganizacion.find((m) => m.id === datos.mejora)
-    if (def === undefined) throw new ErrorBanda('Elige la mejora de organización.')
-    const nombre = def ? def.nombre : exigirTexto(datos.nombre ?? '', 'el nombre de la mejora')
+    validarRecompensa(recompensa, doc.banda, ctx.catalogo)
+    const def = recompensa.tipo === 'mejora-organizacion' && recompensa.mejora !== 'propia'
+      ? ctx.catalogo.mejorasOrganizacion.find((d) => d.id === recompensa.mejora)
+      : undefined
     if (def) {
       const motivo = motivoMejoraNoDisponible(doc.banda, def, ctx.catalogo)
       if (motivo) throw new ErrorBanda(`${def.nombre}: ${motivo}`)
     }
-
+    const nombre = nombreRecompensa(recompensa, doc.banda, ctx.catalogo)
+    let detalle = recompensa.detalle.trim()
     let d = doc
-    let detalle = datos.detalle.trim()
+
     // The free refuge upgrade first: if it does not fit, nothing changes
-    if (def?.aplicacion === 'refugio' && datos.refugio) {
-      const r = datos.refugio
-      d = construirMejoraCon(r.refugioId, r.mejoraRefugio, {
-        gratis: true, yaHecha: r.yaHecha, motivo: `Meta «${meta.titulo}» · ${def.nombre}`, actor: { tipo: 'director', nombre: ctx.autor },
-        nombre: r.nombre, efecto: r.efecto,
+    const enRefugio = recompensa.tipo === 'mejora-refugio' || def?.aplicacion === 'refugio'
+    if (enRefugio && recompensa.refugioId && recompensa.mejoraRefugio) {
+      d = construirMejoraCon(recompensa.refugioId, recompensa.mejoraRefugio, {
+        gratis: true, yaHecha: recompensa.yaHecha, motivo: `Meta «${meta.titulo}»`, actor: { tipo: 'director', nombre: ctx.autor },
       }, idMejoraRefugio, d, ctx)
-      if (!detalle) {
-        const refugio = d.banda.refugios.find((x) => x.id === r.refugioId)
-        const mejora = refugio?.mejoras.find((m) => m.id === idMejoraRefugio) ?? refugio?.mejoras.find((m) => m.mejora === r.mejoraRefugio)
+      if (def && !detalle) {
+        const refugio = d.banda.refugios.find((x) => x.id === recompensa.refugioId)
+        const mejora = refugio?.mejoras.find((m) => m.id === idMejoraRefugio) ?? refugio?.mejoras.find((m) => m.mejora === recompensa.mejoraRefugio)
         if (refugio && mejora) detalle = `${nombreMejora(mejora, ctx.catalogo)} en ${refugio.nombre}`
       }
     }
 
-    const obtenida: MejoraOrganizacion = {
-      id: idMejora, mejora: def ? def.id : 'propia', ...(def ? {} : { nombre }), detalle, metaId: meta.id, en: ctx.ahora,
-    }
-    let b: BandaEstado = {
-      ...cambiarMeta(d.banda, meta.id, { estado: 'concluida', cerradaEn: ctx.ahora }),
-      mejorasOrganizacion: [...d.banda.mejorasOrganizacion, obtenida],
+    let b: BandaEstado = cambiarMeta(d.banda, meta.id, { estado: 'concluida', cerradaEn: ctx.ahora, recompensa: { nombre, detalle } })
+    if (recompensa.tipo === 'mejora-organizacion') {
+      const obtenida: MejoraOrganizacion = {
+        id: idMejora, mejora: def ? def.id : 'propia', ...(def ? {} : { nombre }), detalle, metaId: meta.id, en: ctx.ahora,
+      }
+      b = { ...b, mejorasOrganizacion: [...b.mejorasOrganizacion, obtenida] }
     }
     b = anotar(b, ctx, { tipo: 'meta', objetivo: meta.titulo, motivo: `Meta concluida: ${meta.titulo} → ${nombre}${detalle ? ` (${detalle})` : ''}` })
     if (def?.aplicacion === 'escala') {
       const escala = Math.min(ctx.catalogo.escalaMaxima, b.escala + 1)
       b = anotar({ ...b, escala }, ctx, { tipo: 'escala', cantidad: escala - d.banda.escala, motivo: `${def.nombre}: meta «${meta.titulo}»` })
     }
-    return conBanda(d, b)
+    return { banda: b, secretos: conRecompensa(d.secretos, meta.id, null) }
   }
 }
 
-/** The crew gives up an active goal: it stays in the list, closed */
+/** The crew gives up an active goal: it stays in the list, closed, and its reward stays hidden */
 export const abandonarMeta = (metaId: string): OpBanda => (doc, ctx) => {
   const meta = conMeta(doc.banda, metaId)
   const b = cambiarMeta(doc.banda, metaId, { estado: 'abandonada', cerradaEn: ctx.ahora })
@@ -1215,7 +1277,10 @@ export const abandonarMeta = (metaId: string): OpBanda => (doc, ctx) => {
 export const borrarMeta = (metaId: string): OpBanda => (doc, ctx) => {
   const meta = conMeta(doc.banda, metaId, false)
   const b = { ...doc.banda, metas: doc.banda.metas.filter((m) => m.id !== metaId) }
-  return conBanda(doc, anotar(b, ctx, { tipo: 'meta', objetivo: meta.titulo, motivo: `Meta borrada: ${meta.titulo}` }))
+  return {
+    banda: anotar(b, ctx, { tipo: 'meta', objetivo: meta.titulo, motivo: `Meta borrada: ${meta.titulo}` }),
+    secretos: conRecompensa(doc.secretos, metaId, null),
+  }
 }
 
 /** Takes an organization upgrade off the sheet (a mistake). What it did (scale, a refuge upgrade) is fixed by hand */

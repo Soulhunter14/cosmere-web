@@ -180,7 +180,7 @@ export function BandaPage() {
             />
           )}
           {tab === 'metas' && (
-            <PanelMetas banda={banda} catalogo={catalogo} era={b.era} editable={b.editable} actores={b.actores} aplicar={b.aplicar} />
+            <PanelMetas banda={banda} secretos={b.esDirector ? secretos : null} catalogo={catalogo} era={b.era} editable={b.editable} actores={b.actores} aplicar={b.aplicar} />
           )}
           {tab === 'cartel' && (
             <PanelCartel

@@ -19,6 +19,7 @@ import { BarraRecurso } from './piezas'
 import { useCreacionPantalla } from './creacionPantalla'
 import { TarjetaCreacion } from './SesionCreacion'
 import { vivos } from '../../lib/personajes'
+import { ComprobacionNivel1 } from './ComprobacionNivel1'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
@@ -67,6 +68,10 @@ export function PanelGrupo() {
   return (
     <div style={stack(14)}>
       <h2 className="sr-only">Grupo</h2>
+      {/* While someone is still at level 0 or 1, the check of the sheets against character creation (worlds that offer it) */}
+      {cfg.features.comprobacionNivel1 && grupo.some((ch) => ch.level <= 1) && (
+        <ComprobacionNivel1 personajes={grupo.filter((ch) => ch.level <= 1)} cId={cId} />
+      )}
       {fuera.length > 0 && (
         <Button variant="secondary" icon={<UserPlus size={16} aria-hidden />} onClick={() => anadir(fuera)} style={{ alignSelf: 'flex-start' }}>
           {estado.encuentros.length ? `Añadir ${destinoAnadir(estado)} a los que faltan` : 'Empezar un encuentro con el grupo'}

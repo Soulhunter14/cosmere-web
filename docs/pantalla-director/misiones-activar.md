@@ -1,0 +1,163 @@
+# Activar una misión desde una escena, y la Reserva con todo relacionado
+
+Diseño aprobado por Xavi el 5 dic 2026. Hay dos partes:
+
+- **Desde una escena.** Una escena de la sesión declara las misiones secundarias que puede abrir. Mientras se juega, un botón
+  **«Activar misión»** hace tres cosas: publica la misión en el Cartel de La banda, la enlaza con el hito de una meta y, si la
+  misión está en la Reserva, añade sus escenas a la sesión.
+- **Desde la Reserva.** Cada misión muestra su estado y todo lo que tiene relacionado: el aviso del Cartel, el hito, los eventos
+  del calendario y sus escenas.
+
+No hay cambios en la API ni migraciones: la pantalla y la banda son documentos JSON.
+
+---
+
+## 1. Decisiones
+
+| # | Decisión |
+| --- | --- |
+| 1 | **La identidad de una misión es el nombre de su `# Grupo`**, comparado con `foldText` (sin mayúsculas ni tildes). Es la clave con la que la Reserva ya agrupa las escenas (`reserva.ts`) y con la que el calendario enlaza un evento con su misión (`EventoPrivado.mision`). No hay un registro de misiones: cada cosa apunta al grupo. Cambiar el nombre del grupo en el Markdown rompe los enlaces, igual que pasa con las decisiones. |
+| 2 | **El gancho es una línea de metadatos `mision:`** debajo del título de la escena, una por misión y repetible, como `imagen:`. El valor es el grupo de la misión. |
+| 3 | El gancho es **una herramienta del director**: no es una prueba, ni una decisión, ni una marca, y los jugadores no lo ven. Aun así, una escena de sesión solo lo lleva si Xavi lo aprueba (la regla de «solo narración»). |
+| 4 | El bloque **«Misiones de esta escena»** se ve **siempre** en la escena, no solo cuando es la escena actual, y lleva un botón por misión. |
+| 5 | Activar abre una hoja de confirmación. **«La banda ya la acepta»** viene marcado por defecto: el aviso queda «En curso». Si se desmarca, solo se publica. |
+| 6 | El aviso guarda la misión en su **parte privada** (`AvisoPrivado.mision`). El hito al que sirve es **público** (`Aviso.hito`): los jugadores ven «Hito de la meta …». |
+| 7 | **El estado de una misión no se guarda: se calcula** a partir de su aviso y de dónde están sus escenas. |
+| 8 | Activar guarda primero la banda y después la pantalla. Si falla el segundo paso, se puede volver a pulsar sin duplicar nada. |
+
+## 2. Formato (`docs/pantalla-director/guion-formato.md` y `FORMATO_GUION`)
+
+```markdown
+## La marca de ceniza: «El mercado al caer el sol»
+tipo: exploración
+mision: Mercado · La noche del foso
+mision: Mercado · Lo que se vende bajo el latón
+```
+
+- **Clave:** `mision` (también vale `misión`). Una línea por misión. El valor es el `# Grupo` de la misión tal como está escrito
+  en su guion.
+- **Si la misión no está en la Reserva** (no se ha preparado), el botón solo publica el aviso.
+
+## 3. Estado de una misión (calculado)
+
+Una misión puede tener tres fuentes. El estado se decide con la primera regla que se cumpla:
+
+1. **Cerrada.** El aviso está cerrado:
+   - cumplido → «Cumplida»;
+   - fallido → «Fallida»;
+   - rechazado, caducado o descartado → «Caducada».
+2. **Jugada.** Todas sus escenas están jugadas u omitidas, o archivadas en sesiones anteriores, y ninguna sigue en la sesión ni en
+   la reserva.
+3. **En la sesión.** Alguna de sus escenas está en `escenasPropias`.
+4. **En curso.** El aviso está aceptado.
+5. **En el Cartel.** El aviso está publicado.
+6. **En la reserva.** Sus escenas están en la reserva, o solo tiene un borrador de aviso.
+
+Las tres fuentes son:
+- las escenas de la reserva, de la sesión y del historial, por `grupo`;
+- el aviso, buscado en `cartel` y en `borradores` por `AvisoPrivado.mision`;
+- los eventos del calendario, por `EventoPrivado.mision`, cuando exista el calendario.
+
+## 4. Tareas
+
+### Fase 1: el gancho y el botón (solo la pantalla; no toca `src/pages/banda/*`)
+
+**T1. Leer `mision:` (`src/pages/pantalla/guion.ts`)**
+- `EscenaGuion.misiones: string[]`: sin repetidos (comparados con `normalizar`) y en el orden en que están escritos.
+- `CLAVES_META` gana `'mision'`.
+- `FORMATO_GUION` documenta la clave.
+- **Criterio de aceptación:**
+  - `leerEscena('## X\nmision: A · B\nmisión: C')` devuelve `misiones = ['A · B', 'C']`;
+  - una escena sin la línea devuelve `[]`.
+
+**T2. Situación de una misión (`src/pages/pantalla/reserva.ts`)**
+- Nueva función:
+  ```ts
+  situacionMision(b: PantallaEstado, grupo: string): {
+    enReserva: EscenaPropia[]
+    enSesion: EscenaPropia[]
+    archivadas: EscenaArchivada[]
+  }
+  ```
+- Es una función pura: busca las escenas por `claveGrupo`.
+- **Criterio de aceptación:** con un grupo que está en la reserva, `enReserva` trae sus escenas en orden.
+
+**T3. Bloque «Misiones de esta escena» (`src/pages/pantalla/MisionesEscena.tsx`, nuevo)**
+- Lo pinta `DetalleGuion` de `PanelGuion.tsx` cuando `e.misiones.length > 0`, después de las secciones.
+- Una fila por misión con:
+  - su nombre;
+  - su situación: «N escenas en la reserva», «En la sesión», «Jugada» o «No está en la reserva»;
+  - el botón **«Activar misión»**.
+- En el Libro original, que es de solo lectura, el bloque no se muestra.
+
+**T4. Hoja «Activar misión» (`src/pages/pantalla/HojaActivarMision.tsx`, nuevo)**
+- Casilla **«Añadir sus N escenas a la sesión tras «escena actual»»**, marcada por defecto. Solo aparece si la misión tiene
+  escenas en la reserva, y lista sus títulos.
+- Al confirmar:
+  - `pasarASesion` con esas escenas;
+  - una entrada en la bitácora: `anotar(b, { tipo: 'avance', etiqueta: 'Misión activada', texto: grupo })`;
+  - un aviso con «Ir a la escena».
+- **Criterio de aceptación:**
+  - las escenas salen de la reserva y entran tras la escena actual;
+  - la bitácora dice «Misión activada»;
+  - pulsar otra vez ya no ofrece añadirlas.
+
+### Fase 2: Cartel, hito y Reserva relacionada (tras fusionar la rama del calendario)
+
+**T5. Datos de la banda (`src/pages/banda/estado.ts`)**
+- Campos nuevos:
+  - `AvisoPrivado.mision: string`, donde `''` significa sin misión;
+  - `Aviso.hito: { metaId: string; hitoId: string } | null`.
+- `VERSION_BANDA` sube de uno, encima de la del calendario.
+- La normalización acepta hojas viejas: `mision` vacía y `hito` a null.
+- Helper nuevo:
+  ```ts
+  avisoDeMision(banda: BandaEstado, secretos: BandaSecretos, grupo: string): { aviso: Aviso; borrador: boolean } | null
+  ```
+  Busca primero los avisos abiertos, después los borradores y por último el cerrado más reciente.
+
+**T6. Operaciones (`src/pages/banda/operaciones.ts`)**
+- `DatosPrivadosAviso` gana `mision`, y `DatosAviso` gana `hito`.
+- Operación nueva `vincularMision(avisoId, mision, hito)`: enlaza un aviso que ya existe.
+- La hoja del aviso (`hojasCartel.tsx`) gana dos campos: «Misión de la pantalla» (texto, con la lista de grupos de la reserva) y
+  «Hito de la meta» (selector de las metas activas).
+- La tarjeta del aviso muestra el hito a todos. La misión solo la ve el director.
+
+**T7. El Cartel en la hoja «Activar misión»**
+- La hoja usa `useBanda(cId)`, que expone `aplicar` y `doc`. Solo en mundos con banda (`WorldConfig.banda`).
+- Según el aviso enlazado, la hoja:
+  - **publica el borrador** si lo hay;
+  - **avisa** si ya está publicado («Ya está en el Cartel: publicado o en curso»);
+  - **si no hay aviso**, muestra un formulario corto relleno con lo que se sepa: tipo encargo, título igual al grupo sin el
+    prefijo «X · », quién lo ofrece, texto, recompensa y obligatorio.
+- Más el selector «Hito de la meta» y la casilla «La banda ya la acepta», marcada.
+- Orden de guardado: `guardarBorrador` → `publicarAviso` → `aceptarAviso` en la banda, y después la pantalla (T4).
+- **Criterio de aceptación:**
+  - el aviso aparece en el Cartel, en curso, con «Hito de la meta …»;
+  - en `gmState`, `cartel[id].mision` es el grupo;
+  - activar otra vez no crea un segundo aviso.
+
+**T8. La Reserva relacionada (`src/pages/pantalla/PanelReserva.tsx`)**
+- Cada misión muestra su estado (§3) y una fila «Relacionado»:
+  - el aviso, con enlace a La banda › Cartel;
+  - el hito;
+  - los eventos del calendario;
+  - las escenas en la sesión o jugadas.
+- Acciones nuevas:
+  - **«Preparar aviso»**: crea un borrador enlazado;
+  - **«Vincular aviso»**: elige uno del Cartel o de los borradores;
+  - **«Vincular hito»**.
+- Un segundo apartado, **«Activas y cerradas»**, lista las misiones con aviso enlazado que ya no tienen escenas en la reserva.
+- `BandaPage` abre la pestaña de `?pestana=cartel`, para que el enlace llegue al Cartel.
+
+## 5. Verificación
+
+- `npx tsc -b` en `cosmere-web/`, sin errores.
+- Un script con `node --experimental-strip-types` comprueba `leerEscena` y `situacionMision`.
+- En local, en la campaña 5 «Legado»:
+  1. Copia de `GmScreens.State` y `CrewSheets.State`/`GmState` antes de empezar.
+  2. Añadir `mision:` a una escena de prueba.
+  3. Activar.
+  4. Comprobar el Cartel, la Reserva y la bitácora.
+  5. Restaurar las copias.
+  6. Comprobar que el estado queda idéntico.

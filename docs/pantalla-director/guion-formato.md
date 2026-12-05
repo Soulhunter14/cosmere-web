@@ -122,6 +122,7 @@ prueba: Persuasión CD 12 · éxito: +1 al atributo de la habilidad
 | `empeño:` | «6 éxitos antes de 4 fallos»: contador de éxitos y fallos con su resultado (se anota en la bitácora). |
 | `contadores:` | «Daño del barco, Días de más en Karanak»: contadores con +/− y «± Cantidad». |
 | `decide:` | Quién toma las decisiones de la escena: `todos` (por defecto), un legado (`convicto`) o el nombre de un PJ. |
+| `mision:` | «Mercado · La noche del foso»: una misión secundaria que la escena puede abrir, con el `# Grupo` de esa misión. Va una línea por misión. La escena muestra el botón **Activar misión** (ver «Misiones desde una escena»). |
 | `> …` | Recuadro «Leer en voz alta» con letra grande. |
 | `### Pruebas` | Cada viñeta «**Habilidad CD n**: …» o «**Habilidad contra …**: …» con su dificultad en grande y **Superada / Fallada**. |
 | `### PNJ` | Tarjetas; si el nombre o `ficha:` coincide con el catálogo, botón **Añadir al encuentro**. |
@@ -194,6 +195,23 @@ tope de 3 por atributo y los puntos de control se comprueban al pasarlo a mano.
 - **Eliminar combate** (con confirmación) quita un combate abierto por error, sin resumen. Si no se anotó nada de él, también
   desaparece su «Empieza» de la bitácora; si no, la bitácora dice que se eliminó.
 - **Terminar combate** anota rondas y derrotados y, si el combate salió de una escena aún sin jugar, ofrece marcarla como jugada.
+
+## Misiones desde una escena
+
+Una escena declara con `mision:` las misiones secundarias que puede abrir (por ejemplo, el mercado donde Sket recluta para el foso).
+
+- **Al final de la escena** aparece el recuadro **«Misiones de esta escena»**, con una fila por misión que dice dónde está:
+  - en la reserva, y con cuántas escenas;
+  - en la sesión;
+  - jugada;
+  - sin preparar.
+- **«Activar misión»** abre una hoja de confirmación:
+  - si la misión está en la Reserva, ofrece añadir sus escenas a la sesión, tras la escena actual;
+  - anota «Misión activada» en la bitácora.
+
+La línea es una herramienta del director: no es una prueba ni una decisión, y los jugadores no la ven. Aun así, en los guiones de
+campaña solo se pone si el director la pide. Diseño completo, con el Cartel de La banda y la Reserva relacionada:
+`docs/pantalla-director/misiones-activar.md`.
 
 ## Las fichas del libro
 

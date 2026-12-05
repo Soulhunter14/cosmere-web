@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  ArrowDown, ArrowUp, BookMarked, BookOpen, Check, ChevronLeft, ChevronRight, ClipboardCopy, Dices, Download, FileUp, GitFork, Info, Lightbulb, ListPlus, Pencil, Pin, Plus,
+  Archive, ArrowDown, ArrowUp, BookMarked, BookOpen, Check, ChevronLeft, ChevronRight, ClipboardCopy, Dices, Download, FileUp, GitFork, Info, Lightbulb, ListPlus, Pencil, Pin, Plus,
   ScrollText, Signpost, Square, Swords, Trash2, TrendingUp, Upload, UserPlus, UserRound, Users, X, type LucideIcon,
 } from 'lucide-react'
 import { charactersApi } from '../../api/characters'
@@ -29,6 +29,8 @@ import { copiarTexto, descargarTexto, promptSiguienteGuion, type EscenaJugada } 
 import { ESCENA_META } from './meta'
 import { Apartado, CabeceraEscena, Conmutador, EnLinea, Galeria, LeerEnVozAlta, NavegadorEscenas, TecladoNumerico, Tesela } from './piezas'
 import { ALTO_MIN_ESCENA, BAJO_LA_BARRA, irAEscena } from './escenas'
+import { devolverAReserva, meterEnReserva } from './reserva'
+import { HojaReserva } from './PanelReserva'
 import { DecisionGuion } from './DecisionGuion'
 import { DialogoTerminarSesion } from './SesionCreacion'
 import { useAccionesSesionCreacion } from './sesionCreacionAcciones'
@@ -85,7 +87,9 @@ export function PanelGuion({
   const [editando, setEditando] = useState<EscenaPropia | 'markdown' | null>(null)
   const [rapida, setRapida] = useState(false)
   const [borrando, setBorrando] = useState<EscenaPropia | null>(null)
-  const [importando, setImportando] = useState(false)
+  /** «Importar» open, and where it starts: the session, or the reserve when opened from «Reserva» */
+  const [importando, setImportando] = useState<'sesion' | 'reserva' | null>(null)
+  const [enReserva, setEnReserva] = useState(false)
   const [ocultarJugadas, setOcultarJugadas] = useState(() => leerPreferencia(PREF_OCULTAR_JUGADAS, true, esBool))
   const cambiarOcultar = (v: boolean) => {
     setOcultarJugadas(v)
@@ -107,8 +111,9 @@ export function PanelGuion({
     <div style={stack(16)}>
       <BarraGuion
         onNueva={() => setRapida(true)}
-        onImportar={() => setImportando(true)}
+        onImportar={() => setImportando('sesion')}
         onLibro={onLibro}
+        onReserva={() => setEnReserva(true)}
         irAActual={actualId ? { oculto: sel?.id === actualId, onClick: () => onElegir(actualId) } : undefined}
       />
 
@@ -123,8 +128,11 @@ export function PanelGuion({
           }
           action={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button icon={<Upload size={16} aria-hidden />} onClick={() => setImportando(true)}>Importar</Button>
+              <Button icon={<Upload size={16} aria-hidden />} onClick={() => setImportando('sesion')}>Importar</Button>
               {onLibro && <Button variant="secondary" icon={<BookOpen size={16} aria-hidden />} onClick={onLibro}>Del libro</Button>}
+              <Button variant="secondary" icon={<Archive size={16} aria-hidden />} onClick={() => setEnReserva(true)}>
+                Reserva{estado.reserva.length > 0 ? ` · ${estado.reserva.length}` : ''}
+              </Button>
               <Button variant="secondary" icon={<Plus size={16} aria-hidden />} onClick={() => setRapida(true)}>Nueva escena</Button>
             </div>
           }
@@ -156,7 +164,22 @@ export function PanelGuion({
           onMarkdown={() => { setRapida(false); setEditando('markdown') }}
         />
       )}
-      {importando && <HojaImportar onClose={() => setImportando(false)} onHecho={(id) => id && onElegir(id)} />}
+      {importando && (
+        <HojaImportar
+          destinoInicial={importando}
+          onClose={() => setImportando(null)}
+          // Back to the reserve after importing into it, so the new missions are on screen
+          onHecho={(id) => (id ? onElegir(id) : setEnReserva(true))}
+        />
+      )}
+      {enReserva && (
+        <HojaReserva
+          onClose={() => setEnReserva(false)}
+          onImportar={() => { setEnReserva(false); setImportando('reserva') }}
+          onVer={(id) => { setEnReserva(false); onElegir(id) }}
+          vista={(esc) => <DetalleEscenaLibro esc={esc} escala={escala} onEscala={onEscala} />}
+        />
+      )}
       <BorrarEscena escena={borrando} onCerrar={() => setBorrando(null)} />
     </div>
   )
@@ -218,10 +241,12 @@ function escenasParaPrompt(estado: PantallaEstado): EscenaJugada[] {
   ]
 }
 
-function BarraGuion({ onNueva, onImportar, onLibro, irAActual }: {
+function BarraGuion({ onNueva, onImportar, onLibro, onReserva, irAActual }: {
   onNueva: () => void
   onImportar: () => void
   onLibro?: () => void
+  /** Opens the reserve of side missions */
+  onReserva: () => void
   /** Back to the current scene; while it is the one on screen the button keeps its place, so the row does not move */
   irAActual?: { oculto: boolean; onClick: () => void }
 }) {
@@ -297,6 +322,9 @@ function BarraGuion({ onNueva, onImportar, onLibro, irAActual }: {
           )}
           <Button size="sm" variant="secondary" icon={<Upload size={15} aria-hidden />} onClick={onImportar}>Importar</Button>
           {onLibro && <Button size="sm" variant="secondary" icon={<BookOpen size={15} aria-hidden />} onClick={onLibro}>Del libro</Button>}
+          <Button size="sm" variant="secondary" icon={<Archive size={15} aria-hidden />} onClick={onReserva} aria-label={`Reserva de misiones, ${estado.reserva.length} escena${estado.reserva.length === 1 ? '' : 's'}`}>
+            Reserva{estado.reserva.length > 0 ? ` · ${estado.reserva.length}` : ''}
+          </Button>
           <Button size="sm" variant="secondary" icon={<Plus size={15} aria-hidden />} onClick={onNueva}>Nueva escena</Button>
         </div>
       </div>
@@ -368,6 +396,7 @@ function DetalleGuion({
   // With every scene played, the session ends from here (the creation session included)
   const acc = useAccionesSesionCreacion()
   const [terminando, setTerminando] = useState(false)
+  const [devolviendo, setDevolviendo] = useState(false)
   const todasJugadas = estado.escenasPropias.length > 0 && estado.escenasPropias.every((x) => !!estado.marcas[claveEscenaPropia(x.id)])
   // Playing the last scene from the header leaves the reader at the top: the view goes down to «Fin de la sesión» and the focus with it
   const finRef = useRef<HTMLElement>(null)
@@ -440,6 +469,11 @@ function DetalleGuion({
             <IconButton label={`Editar ${e.titulo}`} variant="surface" size={36} onClick={onEditar}><Pencil size={15} aria-hidden /></IconButton>
             <IconButton label="Subir en la sesión" variant="surface" size={36} disabled={!anterior} onClick={() => mover(-1)}><ArrowUp size={15} aria-hidden /></IconButton>
             <IconButton label="Bajar en la sesión" variant="surface" size={36} disabled={!siguiente} onClick={() => mover(1)}><ArrowDown size={15} aria-hidden /></IconButton>
+            {!jugada && (
+              <IconButton label={`Devolver ${e.titulo} a la reserva`} title="Devolver a la reserva" variant="surface" size={36} onClick={() => setDevolviendo(true)}>
+                <Archive size={15} aria-hidden />
+              </IconButton>
+            )}
             <IconButton label={`Eliminar ${e.titulo}`} variant="danger" size={36} onClick={onBorrar}><Trash2 size={15} aria-hidden /></IconButton>
           </>
         }
@@ -477,6 +511,17 @@ function DetalleGuion({
           </Button>
         )}
       </nav>
+
+      <ConfirmDialog
+        open={devolviendo}
+        title={`¿Devolver «${e.titulo}» a la reserva?`}
+        message={`Sale de la sesión y vuelve a la reserva${e.grupo ? `, con «${e.grupo}»` : ''}, para añadirla cuando haga falta.${detallesEscena(estado, esc).length > 0 ? ' Lo que tiene marcado (pruebas, contadores, empeño) se pierde; lo que decidieron los personajes se queda en el registro.' : ''}${actual ? ' Deja de ser la escena actual.' : ''}`}
+        confirmLabel="Devolver"
+        tone="brand"
+        icon="warning"
+        onConfirm={() => { setDevolviendo(false); actualizar((b) => { devolverAReserva(b, esc.id, nuevoId) }) }}
+        onCancel={() => setDevolviendo(false)}
+      />
 
       {jugada && todasJugadas && estado.sesion && (
         <section ref={finRef} tabIndex={-1} aria-label="Fin de la sesión" style={{ ...stack(10), padding: 14, borderRadius: radius.md, background: tone.gold.bg, border: `1px solid ${tone.gold.border}`, outline: 'none', scrollMarginBottom: 24 }}>
@@ -1033,10 +1078,21 @@ function HojaEditarEscena({ escena, onClose, onGuardada }: { escena: EscenaPropi
   )
 }
 
-function HojaImportar({ onClose, onHecho }: { onClose: () => void; onHecho: (primeraId: string | null) => void }) {
+/** Where an import goes: the session (as always) or the reserve of side missions, kept out of the session */
+type DestinoImportar = 'sesion' | 'reserva'
+
+export function HojaImportar({ onClose, onHecho, destinoInicial = 'sesion' }: {
+  onClose: () => void
+  /** First imported scene of the session (null when it went to the reserve) */
+  onHecho: (primeraId: string | null) => void
+  destinoInicial?: DestinoImportar
+}) {
   const { estado, actualizar } = usePantalla()
   const [texto, setTexto] = useState('')
-  const [modo, setModo] = useState<ModoImportar>('fusionar')
+  const [destino, setDestino] = useState<DestinoImportar>(destinoInicial)
+  const [modoSesion, setModo] = useState<ModoImportar>('fusionar')
+  // The reserve is only added to and updated: replacing it would drop missions prepared for other sessions
+  const modo: ModoImportar = destino === 'reserva' ? 'fusionar' : modoSesion
   const [confirmando, setConfirmando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   /** Scenes of the file left out (by position): a chapter of the book can be imported scene by scene */
@@ -1045,7 +1101,14 @@ function HojaImportar({ onClose, onHecho }: { onClose: () => void; onHecho: (pri
   const leido = useMemo(() => dividirGuion(texto), [texto])
   const elegidas = useMemo(() => leido.escenas.filter((_, i) => !fuera.has(i)), [leido, fuera])
   // Dry run with placeholder ids: what the import would do
-  const previa = useMemo(() => fusionarGuion(estado.escenasPropias, elegidas, modo, () => ''), [estado.escenasPropias, elegidas, modo])
+  const previa = useMemo(
+    () => (destino === 'reserva'
+      ? { ...meterEnReserva(estado.reserva, elegidas, () => ''), quitadas: [] as EscenaPropia[] }
+      : fusionarGuion(estado.escenasPropias, elegidas, modo, () => '')),
+    [destino, estado.escenasPropias, estado.reserva, elegidas, modo],
+  )
+  // Going to the reserve, scenes already in the session are only a warning: the reserve keeps its own copy
+  const yaEnLaSesion = destino === 'reserva' ? elegidas.filter((md) => yaEnSesion(estado.escenasPropias, md)).length : 0
   const alternar = (i: number) => setFuera((f) => {
     const g = new Set(f)
     if (g.has(i)) g.delete(i)
@@ -1066,6 +1129,12 @@ function HojaImportar({ onClose, onHecho }: { onClose: () => void; onHecho: (pri
 
   const aplicar = () => {
     let primera: string | null = null
+    if (destino === 'reserva') {
+      actualizar((b) => { b.reserva = meterEnReserva(b.reserva, elegidas, nuevoId).reserva })
+      onHecho(null)
+      onClose()
+      return
+    }
     actualizar((b) => {
       const r = fusionarGuion(b.escenasPropias, elegidas, modo, nuevoId, actualDeSesion(b))
       for (const q of r.quitadas) quitarEscena(b, q.id)
@@ -1082,8 +1151,10 @@ function HojaImportar({ onClose, onHecho }: { onClose: () => void; onHecho: (pri
     <Sheet
       open
       onClose={onClose}
-      title="Importar a la sesión"
-      description="Pega el Markdown que te ha dado la IA o elige el archivo .md. Las escenas con el mismo título conservan lo que ya marcaste."
+      title={destino === 'reserva' ? 'Importar a la reserva' : 'Importar a la sesión'}
+      description={destino === 'reserva'
+        ? 'Las misiones secundarias quedan guardadas fuera de la sesión hasta que las añadas desde «Reserva». Las escenas con el mismo título y misión se actualizan.'
+        : 'Pega el Markdown que te ha dado la IA o elige el archivo .md. Las escenas con el mismo título conservan lo que ya marcaste.'}
       maxWidth={860}
       footer={
         <>
@@ -1100,6 +1171,15 @@ function HojaImportar({ onClose, onHecho }: { onClose: () => void; onHecho: (pri
       }
     >
       <div style={stack(12)}>
+        <Segmented<DestinoImportar>
+          ariaLabel="Adónde importar"
+          value={destino}
+          onChange={setDestino}
+          options={[
+            { value: 'sesion', label: 'A la sesión' },
+            { value: 'reserva', label: 'A la reserva' },
+          ]}
+        />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Button size="sm" variant="secondary" icon={<FileUp size={15} aria-hidden />} onClick={() => archivo.current?.click()}>Elegir archivo .md</Button>
           <input
@@ -1109,16 +1189,18 @@ function HojaImportar({ onClose, onHecho }: { onClose: () => void; onHecho: (pri
             hidden
             onChange={(ev) => { void leerArchivo(ev.target.files?.[0]); ev.target.value = '' }}
           />
-          <Segmented<ModoImportar>
-            ariaLabel="Cómo importar"
-            size="sm"
-            value={modo}
-            onChange={setModo}
-            options={[
-              { value: 'fusionar', label: 'Añadir y actualizar' },
-              { value: 'reemplazar', label: 'Reemplazar la sesión' },
-            ]}
-          />
+          {destino === 'sesion' && (
+            <Segmented<ModoImportar>
+              ariaLabel="Cómo importar"
+              size="sm"
+              value={modo}
+              onChange={setModo}
+              options={[
+                { value: 'fusionar', label: 'Añadir y actualizar' },
+                { value: 'reemplazar', label: 'Reemplazar la sesión' },
+              ]}
+            />
+          )}
         </div>
         {error && <p role="alert" style={{ fontSize: fs.sm, color: tone.rubi.fg }}>{error}</p>}
         <Textarea
@@ -1138,7 +1220,9 @@ function HojaImportar({ onClose, onHecho }: { onClose: () => void; onHecho: (pri
               {modo === 'reemplazar' && previa.quitadas.length > 0 ? `, ${previa.quitadas.length} se quitan` : ''}
             </p>
             <p style={{ fontSize: fs.xs, color: c.subtle }}>
-              Desmarca las que no quieras. Las nuevas entran tras la escena actual de la sesión (o al final si no hay ninguna).
+              {destino === 'reserva'
+                ? `Desmarca las que no quieras. Cada «# …» del archivo es una misión; la sesión no cambia.${yaEnLaSesion > 0 ? ` Ojo: ${yaEnLaSesion} ya está${yaEnLaSesion === 1 ? '' : 'n'} también en la sesión.` : ''}`
+                : 'Desmarca las que no quieras. Las nuevas entran tras la escena actual de la sesión (o al final si no hay ninguna).'}
             </p>
             <ul style={{ ...listReset, ...stack(4), maxHeight: 260, overflowY: 'auto' }}>
               {leido.escenas.map((md, i) => {

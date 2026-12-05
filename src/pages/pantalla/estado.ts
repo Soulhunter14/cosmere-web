@@ -10,10 +10,11 @@ import { MAX_PROYECCIONES, proyeccionDirector as proyeccionDe, type ProyeccionDi
 
 /**
  * 4: `decisiones`. 5: «La mesa» (`enMesa`, `oculto`, `mostrarSalud`, `mesa`). 6: turns start unchosen (`turno` null),
- * `turnoVisible`, tokens on the map (`mesa.proyeccion.fichas`). A release that does not know a field would drop it when it
- * saves, so a newer document opens read only in an older release (`PantallaProvider`) instead of losing what the table decided.
+ * `turnoVisible`, tokens on the map (`mesa.proyeccion.fichas`). 7: `reserva` (side missions kept out of the session). A release
+ * that does not know a field would drop it when it saves, so a newer document opens read only in an older release
+ * (`PantallaProvider`) instead of losing what the table decided.
  */
-export const VERSION_ESTADO = 6
+export const VERSION_ESTADO = 7
 /** Closed sessions kept in the document (the oldest ones are dropped) */
 const MAX_HISTORIAL = 30
 /** Closed sessions that keep the Markdown of their scenes; older ones keep only the titles and what the table noted (1 MB cap) */
@@ -253,6 +254,12 @@ export interface PantallaEstado {
    * beforehand). Closing a session takes the played ones with it (`terminarSesion`); the others stay for the next session.
    */
   escenasPropias: EscenaPropia[]
+  /**
+   * «Reserva»: side missions (scenes grouped by their `grupo`) prepared but not in the session. They are not pending, not in the
+   * index, not archived when a session closes, and outlive sessions; the director moves them into the session when the table
+   * goes that way (`reserva.ts`)
+   */
+  reserva: EscenaPropia[]
   guionTitulo: string
   /** Table state of the script, by scene: endeavours (by scene id), counters and test results (`claveContador`, `claveResultado`) */
   empenos: Record<string, ProgresoEmpeno>
@@ -297,6 +304,7 @@ export const estadoVacio = (): PantallaEstado => ({
   version: VERSION_ESTADO,
   escenaActual: null,
   escenasPropias: [],
+  reserva: [],
   guionTitulo: '',
   empenos: {},
   contadores: {},
@@ -547,12 +555,16 @@ export function normalizarEstado(raw: unknown): PantallaEstado {
   // Version 1 kept a single encounter in `encuentro`
   const encuentros = unicos(lista(Array.isArray(o.encuentros) ? o.encuentros : [o.encuentro], encuentro).slice(0, MAX_ENCUENTROS))
   const activo = encuentros.find((e) => e.id === o.encuentroActivo) ?? encuentros[0]
+  const escenasPropias = lista(o.escenasPropias, escenaPropia)
+  const idsSesion = new Set(escenasPropias.map((e) => e.id))
   return {
     version: VERSION_ESTADO,
     escenaActual: ref
       ? { origen: una(ref.origen, ['aventura', 'propia'] as const, 'aventura'), capituloId: typeof ref.capituloId === 'string' ? ref.capituloId : null, escenaId: texto(ref.escenaId) }
       : null,
-    escenasPropias: lista(o.escenasPropias, escenaPropia),
+    escenasPropias,
+    // Missing before version 7; a scene id also in the session (a hand-edited document) stays only in the session
+    reserva: lista(o.reserva, escenaPropia).filter((e) => !idsSesion.has(e.id)),
     guionTitulo: texto(o.guionTitulo),
     empenos: mapa(o.empenos, (x) => (esObj(x) ? { exitos: Math.max(0, entero(x.exitos)), fallos: Math.max(0, entero(x.fallos)) } : null)),
     contadores: mapa(o.contadores, (x) => (typeof x === 'number' && Number.isFinite(x) ? Math.trunc(x) : null)),

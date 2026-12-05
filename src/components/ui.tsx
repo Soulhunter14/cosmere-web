@@ -1024,7 +1024,8 @@ export function ConfirmDialog({
   icon?: ConfirmIcon
   /** Disables both buttons and shows a spinner on the confirm button while the action runs */
   loading?: boolean
-  onConfirm: () => void
+  /** Without it the dialog only informs (why something cannot be done): one button, `cancelLabel`, that closes it */
+  onConfirm?: () => void
   onCancel: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -1066,12 +1067,14 @@ export function ConfirmDialog({
           <div style={{ marginBottom: 24 }} />
         )}
         <div style={{ display: 'flex', gap: 10 }}>
-          <Button variant="secondary" size="lg" onClick={onCancel} style={{ flex: 1 }} data-autofocus disabled={loading}>
+          <Button variant={onConfirm ? 'secondary' : 'primary'} size="lg" onClick={onCancel} style={{ flex: 1 }} data-autofocus disabled={loading}>
             {cancelLabel}
           </Button>
-          <Button variant={t === 'danger' ? 'danger' : 'primary'} size="lg" onClick={onConfirm} style={{ flex: 1 }} loading={loading}>
-            {confirmLabel}
-          </Button>
+          {onConfirm && (
+            <Button variant={t === 'danger' ? 'danger' : 'primary'} size="lg" onClick={onConfirm} style={{ flex: 1 }} loading={loading}>
+              {confirmLabel}
+            </Button>
+          )}
         </div>
       </div>
     </div>,

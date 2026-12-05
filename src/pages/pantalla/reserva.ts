@@ -1,12 +1,12 @@
 /**
  * «Reserva» of the director's screen: side missions prepared ahead and kept out of the session (`PantallaEstado.reserva`). A
  * mission is the scenes of one group (the `# …` heading of a script file, `grupo:` of each scene). When the players choose a
- * way, the director moves a whole mission or some of its scenes into the session, right after the current scene; an unplayed
- * scene of the session can go back. Pure functions, no React.
+ * way, the director moves a whole mission into the session, right after the current scene; a mission of the session nobody
+ * started yet can go back whole (a scene without a group goes back alone). Pure functions, no React.
  */
 import { foldText as normalizar } from '../../lib/catalogo'
-import { claveEscenaPropia, quitarEscena, type EscenaPropia, type PantallaEstado } from './estado'
-import { escribirGuion, leerEscena, posicionTras } from './guion'
+import { claveEscenaPropia, esOmitida, quitarEscena, type EscenaPropia, type PantallaEstado } from './estado'
+import { escribirGuion, leerEscena, marcasDeMesa, posicionTras } from './guion'
 
 export interface Mision {
   /** Group of its scenes as written in the first one ('' = scenes without a group) */
@@ -19,6 +19,9 @@ const claveEscena = (md: string) => {
   const e = leerEscena(md)
   return `${normalizar(e.grupo)}|${normalizar(e.titulo)}`
 }
+
+/** The scenes of the reserve that belong to a mission (by its group) */
+export const escenasDeMision = (reserva: EscenaPropia[], grupo: string) => reserva.filter((e) => claveGrupo(e.md) === normalizar(grupo))
 
 /** The missions of the reserve, in the order their first scene appears, each with its scenes in order */
 export function misionesDe(reserva: EscenaPropia[]): Mision[] {
@@ -91,20 +94,54 @@ export function pasarASesion(b: PantallaEstado, ids: string[], nuevoId: () => st
   return enSesion
 }
 
-/** A scene of the session can go back to the reserve while it is not played */
-export const puedeVolverAReserva = (b: PantallaEstado, id: string) =>
-  b.escenasPropias.some((e) => e.id === id) && !b.marcas[claveEscenaPropia(id)]
+/** Titles of the scenes that keep a mission of the session from going back to the reserve, by reason */
+export interface BloqueoDevolver {
+  jugadas: string[]
+  omitidas: string[]
+  /** Not closed, but with tests, counters or an endeavour marked (they would be lost) */
+  conMarcas: string[]
+  /** The current scene of the table, when it is one of them */
+  actual: string | null
+}
+
+export interface MisionEnSesion {
+  /** Group as written in the scene ('' = a scene without a group, which is a mission on its own) */
+  grupo: string
+  /** Its scenes in the session, in the session's order */
+  escenas: EscenaPropia[]
+  /** Why it cannot go back (null = it can) */
+  bloqueo: BloqueoDevolver | null
+}
+
+/** The mission of the session a scene belongs to (the scenes with its group) and whether it can go back to the reserve */
+export function misionEnSesion(b: PantallaEstado, id: string): MisionEnSesion | null {
+  const esc = b.escenasPropias.find((e) => e.id === id)
+  if (!esc) return null
+  const g = claveGrupo(esc.md)
+  const escenas = g ? b.escenasPropias.filter((e) => claveGrupo(e.md) === g) : [esc]
+  const actual = b.escenaActual?.origen === 'propia' ? b.escenaActual.escenaId : null
+  const bloqueo: BloqueoDevolver = { jugadas: [], omitidas: [], conMarcas: [], actual: null }
+  for (const e of escenas) {
+    const titulo = leerEscena(e.md).titulo
+    if (b.marcas[claveEscenaPropia(e.id)]) (esOmitida(b, e.id) ? bloqueo.omitidas : bloqueo.jugadas).push(titulo)
+    else if (marcasDeMesa(b, e).length > 0) bloqueo.conMarcas.push(titulo)
+    if (e.id === actual) bloqueo.actual = titulo
+  }
+  const bloqueada = bloqueo.jugadas.length + bloqueo.omitidas.length + bloqueo.conMarcas.length > 0 || bloqueo.actual !== null
+  return { grupo: leerEscena(esc.md).grupo, escenas, bloqueo: bloqueada ? bloqueo : null }
+}
 
 /**
- * Sends an unplayed scene of the session back to the reserve (with its mission). What the table noted on it (tests, counters,
- * endeavour) goes, as when it is removed; what the characters decided stays in the record. Returns false when it cannot.
+ * Sends the mission of a scene back to the reserve: all its scenes leave the session and go into the reserve together, in their
+ * order, joined with any scene of that mission already there. Only a mission nobody started (no scene played, skipped, marked
+ * or current); what the characters decided stays in the record. Returns how many scenes went back (0 = it cannot).
  */
-export function devolverAReserva(b: PantallaEstado, id: string, nuevoId: () => string): boolean {
-  const esc = b.escenasPropias.find((e) => e.id === id)
-  if (!esc || !puedeVolverAReserva(b, id)) return false
-  quitarEscena(b, id)
-  b.reserva = meterEnReserva(b.reserva, [esc], nuevoId).reserva
-  return true
+export function devolverAReserva(b: PantallaEstado, id: string, nuevoId: () => string): number {
+  const m = misionEnSesion(b, id)
+  if (!m || m.bloqueo) return 0
+  for (const e of m.escenas) quitarEscena(b, e.id)
+  b.reserva = meterEnReserva(b.reserva, m.escenas, nuevoId).reserva
+  return m.escenas.length
 }
 
 /** Removes scenes from the reserve (a whole mission or one scene) */

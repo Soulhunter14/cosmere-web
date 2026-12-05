@@ -197,6 +197,8 @@ export interface EscenaArchivada {
   md: string
   /** «Supervivencia CD 14 superada (…)», «Empeño superado (6 éxitos, 2 fallos)», «Daño del barco: 3» */
   detalles: string[]
+  /** The table skipped it («Omitida») instead of playing it */
+  omitida: boolean
 }
 
 /** A table session of the log: number of the diary session it will become, and its events */
@@ -271,7 +273,8 @@ export interface PantallaEstado {
    */
   decisiones: Record<string, Eleccion>
   /** Progress marks of the session: key (`claveEscenaPropia`) → ISO date when it was marked (older documents may keep marks of
-   * the book, `aventura:…`, which nothing shows any more) */
+   * the book, `aventura:…`, which nothing shows any more). A scene the table skipped is closed as a played one and also has a
+   * `claveOmitida` mark */
   marcas: Record<string, string>
   tramas: Trama[]
   /** Open encounters, in the order they started: usually one, more when the fight happens in several places at once */
@@ -492,6 +495,7 @@ const escenaArchivada = (v: unknown): EscenaArchivada | null =>
         titulo: texto(v.titulo),
         md: texto(v.md),
         detalles: lista(v.detalles, (d) => (typeof d === 'string' && d ? d : null)),
+        omitida: v.omitida === true,
       }
     : null
 
@@ -587,6 +591,9 @@ export function normalizarEstado(raw: unknown): PantallaEstado {
 // ── Progress marks ───────────────────────────────────────────────────────────
 
 export const claveEscenaPropia = (escenaId: string) => `propia:escena:${escenaId}`
+/** Second mark of a scene the table skipped: it is closed (`claveEscenaPropia`) and shown as «Omitida» instead of «Jugada» */
+export const claveOmitida = (escenaId: string) => `propia:omitida:${escenaId}`
+export const esOmitida = (b: PantallaEstado, escenaId: string) => !!b.marcas[claveOmitida(escenaId)]
 
 /** Item text as part of a key: the same item keeps its key if only its bold marks or accents change */
 const corta = (s: string) => foldText(s.replace(/\*\*/g, '')).slice(0, 80)
@@ -611,6 +618,7 @@ export function quitarEscena(b: PantallaEstado, id: string) {
   b.escenasPropias = b.escenasPropias.filter((e) => e.id !== id)
   if (b.escenaActual?.origen === 'propia' && b.escenaActual.escenaId === id) b.escenaActual = null
   delete b.marcas[claveEscenaPropia(id)]
+  delete b.marcas[claveOmitida(id)]
   for (const k of Object.keys(b.resultados)) if (k.startsWith(`${id}:`)) delete b.resultados[k]
   for (const k of Object.keys(b.contadores)) if (k.startsWith(`${id}:`)) delete b.contadores[k]
   delete b.empenos[id]
@@ -634,13 +642,19 @@ export function marcar(b: PantallaEstado, clave: string, valor: boolean) {
   else delete b.marcas[clave]
 }
 
+/** A scene of the session closes as played or, with `omitida`, as skipped; reopening it takes both marks off */
+export function cerrarEscena(b: PantallaEstado, escenaId: string, cerrada: boolean, omitida = false) {
+  marcar(b, claveEscenaPropia(escenaId), cerrada)
+  marcar(b, claveOmitida(escenaId), cerrada && omitida)
+}
+
 // ── Log (bitácora) ───────────────────────────────────────────────────────────
 
 export function nuevaSesion(numero: number | null, titulo = ''): SesionMesa {
   return { id: nuevoId(), numero, titulo, iniciadaEn: ahoraIso(), terminadaEn: null, eventos: [], escenas: [] }
 }
 
-/** Scenes of the session marked as played: the ones that go with it when it closes */
+/** Scenes of the session marked as played (or skipped): the ones that go with it when it closes */
 export const escenasJugadas = (b: PantallaEstado) => b.escenasPropias.filter((e) => !!b.marcas[claveEscenaPropia(e.id)])
 
 /** Number the next session gets: one more than the highest of the diary and the closed sessions */

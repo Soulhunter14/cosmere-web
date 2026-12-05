@@ -76,7 +76,7 @@ TEXTURAS = {
     'bordillo': ('callejon', (0, 1308, 1150, 1330), None, 'Bordillo de piedra, tira de 1150 × 22. Lo usa Mapa.muro.'),
     'tablas': ('callejon', (85, 455, 555, 685), None, 'Tablas de embarcadero, verticales (470 × 230). Mostradores, pasarelas, suelos de madera.'),
     'escalera': ('callejon', (697, 1128, 853, 1262), None, 'Escalera de piedra con el pie arriba (156 × 134). La usa Mapa.escalera.'),
-    'agua': ('callejon', (100, 735, 640, 1090), None, 'Agua oscura de canal con bruma (540 × 355), con cuadrícula.'),
+    'agua': ('callejon', (100, 735, 640, 1000), None, 'Agua oscura de canal con bruma (540 × 265), con cuadrícula.'),
     'roca_cueva': ('pdf_legado:21', (540, 290, 670, 510), lambda t: t.resize((t.size[0] * 3, t.size[1] * 3), Image.LANCZOS),
                    'Roca oscura de cueva (baja resolución, ampliada ×3). Fondos de túnel o de sótano excavado.'),
 }
@@ -163,12 +163,12 @@ class Pluma:
 
 
 # ================================================================ piezas a tinta reutilizables (reciben la pluma)
-def dib_jaula(p, x, y, w=46, h=30):
+def dib_jaula(p, x, y, w=46, h=30, vacia=False):
     p.rect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, relleno=tono((104, 80, 54), 8))
     for k in range(1, 6):
         gx = x - w / 2 + k * w / 6
         p.linea([(gx, y - h / 2), (gx, y + h / 2)], (170, 140, 96), 0.9, tiembla=False)
-    for _ in range(random.choice([1, 2, 2])):
+    for _ in range(0 if vacia else random.choice([1, 2, 2])):
         dib_gallina(p, x + random.uniform(-w / 4, w / 4), y + random.uniform(-h / 6, h / 6))
 
 
@@ -512,8 +512,8 @@ class Mapa:
         p.en(0, 0)
         return SimpleNamespace(x=mx, y=my, medio_alto=hh)
 
-    def jaula(self, x, y, giro=0.0, w=52, h=36):
-        dib_jaula(self.pluma.en(x, y, giro), 0, 0, w, h)
+    def jaula(self, x, y, giro=0.0, w=52, h=36, vacia=False):
+        dib_jaula(self.pluma.en(x, y, giro), 0, 0, w, h, vacia)
         self.pluma.en(0, 0)
 
     def perro(self, estaca, en):
@@ -557,6 +557,96 @@ class Mapa:
         """Una piel tendida a secar."""
         self.pluma.en(0, 0).poligono([(x, y), (x + w - 4, y + 4), (x + w, y + h - 4), (x + 6, y + h), (x - 6, y + h / 2)],
                                      relleno=(156, 116, 80), grosor=1.8)
+
+    def serrin(self, cx, cy, rx, ry, valla=True, manchas=6):
+        """Fondo ovalado de serrín (un foso de pelea, un picadero), con manchas viejas y, si se pide, una valla baja de tablas."""
+        W, H = self.W, self.H
+        capa = Image.new('RGB', (W, H), (172, 146, 100))
+        cd = ImageDraw.Draw(capa)
+        for _ in range(int(rx * ry / 9)):
+            x, y = random.uniform(cx - rx, cx + rx), random.uniform(cy - ry, cy + ry)
+            cd.line([(x, y), (x + random.uniform(-4, 4), y + random.uniform(-3, 3))], fill=tono((178, 152, 106), 26), width=1)
+        for _ in range(manchas):
+            x, y = cx + random.uniform(-rx, rx) * 0.6, cy + random.uniform(-ry, ry) * 0.6
+            r = random.uniform(14, 34)
+            m = Image.new('L', (W, H), 0)
+            ImageDraw.Draw(m).ellipse([x - r, y - r * 0.7, x + r, y + r * 0.7], fill=random.randint(70, 120))
+            capa.paste((92, 50, 40), (0, 0), m.filter(ImageFilter.GaussianBlur(6)))
+        mk = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(mk).ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
+        self.img.paste(capa, (0, 0), mk.filter(ImageFilter.GaussianBlur(1.5)))
+        p = self.pluma.en(0, 0)
+        if valla:
+            n = max(16, int((rx + ry) / 14))
+            for k in range(n):
+                a0, a1 = 6.2832 * k / n, 6.2832 * (k + 0.9) / n
+                pts = [((cx + (rx + e) * math.cos(a)), (cy + (ry + e) * math.sin(a))) for a, e in ((a0, 0), (a1, 0), (a1, 10), (a0, 10))]
+                p.poligono(pts, relleno=tono((116, 86, 56), 10), grosor=1.6)
+        else:
+            p.elipse(cx, cy, rx, ry, tinta=TINTA, grosor=2.2, n=60)
+
+    def gradas(self, caja, filas=3, hacia='der'):
+        """Gradas de tablones en la caja; `hacia` = lado al que miran ('izq', 'der', 'arriba', 'abajo'): la fila de ese lado es
+        la más baja. Dan sombra."""
+        x0, y0, x1, y1 = [int(v) for v in caja]
+        self.madera([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+        vertical = hacia in ('izq', 'der')
+        largo = (x1 - x0) if vertical else (y1 - y0)
+        for k in range(filas):                       # cada fila, algo más oscura cuanto más alta (más lejos de los faroles)
+            t0, t1 = int(k * largo / filas), int((k + 1) * largo / filas)
+            c = (x0 + t0, y0, x0 + t1, y1) if vertical else (x0, y0 + t0, x1, y0 + t1)
+            altura = (filas - 1 - k) if hacia in ('der', 'abajo') else k        # 0 = la fila más baja
+            self.img.paste((20, 14, 10), c, Image.new('L', (c[2] - c[0], c[3] - c[1]), int(34 * altura / max(1, filas - 1))))
+        p = self.pluma.en(0, 0)
+        p.rect(x0, y0, x1, y1, grosor=2.6)
+        for k in range(1, filas):
+            t = k * largo / filas
+            p.linea([(x0 + t, y0), (x0 + t, y1)] if vertical else [(x0, y0 + t), (x1, y0 + t)], TINTA, 2.2)
+
+    def mesa(self, x, y, w=90, h=56, giro=0.0):
+        p = self.pluma.en(x, y, giro)
+        p.rect(-w / 2, -h / 2, w / 2, h / 2, relleno=tono((128, 96, 62), 8), grosor=2.2)
+        for k in (-1, 1):
+            p.linea([(-w / 2 + 4, k * h / 6), (w / 2 - 4, k * h / 6)], (92, 68, 44), 1.0)
+        p.en(0, 0)
+
+    def silla(self, x, y, giro=0.0):
+        """Silla vista desde arriba; el respaldo queda hacia −y (gira para orientarla)."""
+        p = self.pluma.en(x, y, giro)
+        p.rect(-15, -13, 15, 15, relleno=tono((112, 82, 52), 8), grosor=1.8)
+        p.rect(-17, -19, 17, -11, relleno=(84, 60, 38), grosor=1.8)
+        p.en(0, 0)
+
+    def argolla(self, x, y, hasta=None):
+        """Argolla de hierro en un muro; con `hasta=(x, y)` cuelga de ella una cadena hasta ese punto."""
+        p = self.pluma.en(0, 0)
+        if hasta:
+            n = max(3, int(math.hypot(hasta[0] - x, hasta[1] - y) / 9))
+            for k in range(n + 1):
+                t = k / n
+                p.elipse(x + (hasta[0] - x) * t, y + (hasta[1] - y) * t + 5 * math.sin(t * 3.1416), 3.4, 2.6, relleno=(96, 94, 92),
+                         tinta=(30, 28, 26), grosor=0.9, n=8)
+        p.elipse(x, y, 9, 9, relleno=(70, 68, 66), tinta=(24, 22, 20), grosor=1.6, n=14)
+        p.elipse(x, y, 4.5, 4.5, relleno=(40, 34, 30), tinta=None, n=10)
+
+    def persona(self, x, y, giro=None, ropa=None):
+        """Una persona vista desde arriba (hombros y cabeza), para dar bulto a una multitud. No sustituye a las fichas."""
+        p = self.pluma.en(x, y, random.uniform(0, 6.28) if giro is None else giro)
+        p.elipse(0, 0, 15, 9, relleno=ropa or tono(random.choice([(86, 74, 62), (70, 66, 64), (98, 82, 60), (60, 58, 66), (104, 92, 78)]), 8), grosor=1.4, n=16)
+        p.elipse(0, -1, 6.5, 6.5, relleno=tono(random.choice([(150, 116, 92), (120, 92, 72), (70, 54, 42), (176, 150, 124)]), 8), grosor=1.2, n=12)
+        p.en(0, 0)
+
+    def gente(self, caja, n, separacion=30):
+        """Reparte n personas por la caja sin amontonarlas del todo."""
+        puestos = []
+        for _ in range(n * 30):
+            if len(puestos) >= n:
+                break
+            x, y = random.uniform(caja[0] + 14, caja[2] - 14), random.uniform(caja[1] + 12, caja[3] - 12)
+            if all(math.hypot(x - a, y - b) >= separacion for a, b in puestos):
+                puestos.append((x, y))
+        for x, y in puestos:
+            self.persona(x, y)
 
     def farol(self, x, y, encendido=True, radio=190):
         self._faroles.append((x, y, encendido, radio))

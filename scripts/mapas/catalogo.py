@@ -41,8 +41,8 @@ for k, (nombre, tam, nota, t) in enumerate(celdas):
     d.text((x, yy), linea, font=fuente_letra(16), fill=(200, 190, 176))
 
 # ---- objetos, sobre empedrado y de día para que se vean
-m = Mapa(W, 1010, 'Objetos de mapkit', 'hoja de muestras', semilla=5)
-m.textura('empedrado_oscuro', (0, 0, W, 1010))
+m = Mapa(W, 1330, 'Objetos de mapkit', 'hoja de muestras', semilla=5)
+m.textura('empedrado_oscuro', (0, 0, W, 1330))
 nombres = [n for n in MERCANCIAS]
 for k, n in enumerate(nombres):
     cx, cy = 150 + (k % 5) * 270, 110 + (k // 5) * 230
@@ -72,6 +72,21 @@ m.escalera((760, y2 + 80, 890, y2 + 190), pie='abajo', a_negro=True)
 m.texto(760, y2 + 196, 'escalera(a_negro=True)', tam=20)
 m.muro((1010, y2 + 110, 1370, y2 + 136))
 m.texto(1010, y2 + 196, 'muro(caja)', tam=20)
+y3 = y2 + 250
+m.serrin(160, y3 + 90, 120, 80)
+m.texto(60, y3 + 184, 'serrin(cx, cy, rx, ry)', tam=20)
+m.gradas((340, y3 + 20, 480, y3 + 170), filas=3, hacia='der')
+m.gente((344, y3 + 24, 476, y3 + 166), 6)
+m.texto(330, y3 + 184, 'gradas(caja) + gente(caja, n)', tam=20)
+m.mesa(700, y3 + 80)
+m.silla(700, y3 + 140, giro=3.1416)
+m.texto(650, y3 + 184, 'mesa · silla', tam=20)
+m.argolla(860, y3 + 60, hasta=(930, y3 + 120))
+m.texto(830, y3 + 184, 'argolla(hasta=)', tam=20)
+m.persona(1060, y3 + 90, giro=0)
+m.texto(1020, y3 + 184, 'persona', tam=20)
+m.jaula(1220, y3 + 90, vacia=True)
+m.texto(1150, y3 + 184, 'jaula(vacia=True)', tam=20)
 m.punto(1120, y - 20, 'punto(x, y, leyenda)')
 m.flecha(1180, y - 20, 1320, y - 20)
 m.rotulo('Rótulo en versalitas', 1180, y + 30, tam=34)

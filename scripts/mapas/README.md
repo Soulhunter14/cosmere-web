@@ -6,6 +6,7 @@ recortado al vuelo** (tejados, empedrado, sillares, tablas…) y encima van **ob
 
 - `mapkit.py`: la librería. `catalogo.py`: genera `catalogo.webp`, la hoja de muestras con todas las texturas y objetos.
 - `ejemplos/mercado_surcos.py`: un mapa completo y real (el mercado de los surcos de Urteau). Cópialo como punto de partida.
+- `legado/`: los mapas de la campaña Legado hechos con el kit (`foso_brannoc.py`: un interior, de noche, con gradas y multitud).
 
 ## Reglas
 
@@ -55,7 +56,8 @@ m.guardar(str(RAIZ / 'public/maps/legado/patio-tenerias.webp'),
    hace el ejemplo: todo lo demás se coloca respecto a ellas.
 2. **Terreno**, de abajo arriba y en el orden en que lo llamas: `textura` (suelos, tejados), `pegar` (una pieza entera, como la
    franja `muelle`), `paso`, `muro`, `sombra`, `rampa`, `escalera`. `puente` es la excepción: siempre queda por encima de los objetos.
-3. **Objetos**: `puesto`, `jaula`, `perro`, `gallina`, `haz`, `tina`, `barril`, `cajon`, `piel`, `paja`. Dan sombra solos.
+3. **Objetos**: `puesto`, `jaula`, `perro`, `gallina`, `haz`, `tina`, `barril`, `cajon`, `piel`, `paja`, `mesa`, `silla`, `argolla`,
+   `gradas`, `serrin` (fondo ovalado con valla) y `persona` / `gente(caja, n)` para dar bulto a una multitud. Dan sombra solos.
 4. **Ambiente**: `farol(x, y)` y una llamada a `ambiente(hora, ceniza, ceniza_contra, bruma, bruma_bordes)`.
 5. **Rótulos**: `rotulo` (versalitas), `texto`, `flecha`, `bucle`, `punto` (número + leyenda automática). La leyenda, el título
    y «1 casilla = 1,5 m» se añaden debajo del mapa al guardar.

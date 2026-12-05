@@ -48,7 +48,7 @@ function CampoDia({ label, valor, onCambio, hoy, inicioSemana, hint }: {
 }
 
 /** Groups of the missions of the GM screen (reserve and session), for linking an event to one: only the director reads them */
-function useMisionesPantalla(campaignId: number): string[] {
+export function useMisionesPantalla(campaignId: number): string[] {
   const q = useQuery({
     queryKey: ['gm-screen-misiones', campaignId],
     queryFn: () => gmScreenApi.get(campaignId),

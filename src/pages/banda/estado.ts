@@ -10,13 +10,14 @@
  * Version 2 added the crew's goals (`metas`) and organization upgrades (`mejorasOrganizacion`); version 3, the goals' harm while active
  * (`perjuicio`) and revealed reward (`recompensa`); version 4, each milestone's harm until it is met (`HitoMeta.perjuicio`); version 5,
  * notices the players cannot reject (`Aviso.obligatorio`); version 6, the crew's calendar (`calendario`, docs/banda/propuesta-calendario.md)
- * and notice deadlines as a calendar day (`diaLimite`) instead of weeks. An older app would drop them on saving, so it opens a newer sheet
- * read-only.
+ * and notice deadlines as a calendar day (`diaLimite`) instead of weeks; version 7, the mission of the GM screen a notice belongs to
+ * (`AvisoPrivado.mision`) and the goal milestone it serves (`Aviso.hito`, docs/pantalla-director/misiones-activar.md). An older app would
+ * drop them on saving, so it opens a newer sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 6
+export const VERSION_BANDA = 7
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -201,6 +202,8 @@ export interface Aviso {
    * not see any deadline
    */
   diaLimite: number | null
+  /** The milestone of a crew goal this notice serves (everyone sees it); null = none */
+  hito: EnlaceHito | null
   estado: EstadoAviso
   /** What the crew has found out, in order */
   pistas: string[]
@@ -226,6 +229,17 @@ export interface AvisoPrivado {
    * and one in progress is «Fuera de plazo». Only the director knows it, unless he shows it (`Aviso.diaLimite`)
    */
   diaLimite: number | null
+  /**
+   * The side mission of the GM screen it belongs to: the `# Grupo` of its scenes (in the reserve or in the session), compared with
+   * `foldText`; '' = none. Private: the names of the director's missions would give the story away
+   */
+  mision: string
+}
+
+/** A milestone of a crew goal, by ids */
+export interface EnlaceHito {
+  metaId: string
+  hitoId: string
 }
 
 export type EstadoMeta = 'activa' | 'concluida' | 'abandonada'
@@ -321,7 +335,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 6
+  version: 7
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -833,6 +847,7 @@ export function normalizarAviso(v: unknown): Aviso {
     pago: importe(r.pago),
     obligatorio: r.obligatorio === true,
     diaLimite: diaONull(r.diaLimite),
+    hito: enlaceHito(r.hito),
     estado: uno(r.estado, ESTADOS_AVISO, 'publicado'),
     pistas: arr(r.pistas).filter((p): p is string => typeof p === 'string' && !!p),
     publicadoEn: str(r.publicadoEn, new Date().toISOString()),
@@ -847,7 +862,15 @@ function normalizarAvisoPrivado(v: unknown): AvisoPrivado {
   return {
     verdad: VERDADES.includes(r.verdad as VerdadRumor) ? (r.verdad as VerdadRumor) : null, notas: str(r.notas), siCaduca: str(r.siCaduca),
     diaLimite: diaLimiteDe(r),
+    mision: str(r.mision).trim(),
   }
+}
+
+function enlaceHito(v: unknown): EnlaceHito | null {
+  const r = obj(v)
+  const metaId = str(r.metaId)
+  const hitoId = str(r.hitoId)
+  return metaId && hitoId ? { metaId, hitoId } : null
 }
 
 /** Every open notice, and the MAX_HISTORIAL_CARTEL closed ones that closed last */

@@ -1,0 +1,38 @@
+/**
+ * The state of a side mission, worked out (never stored) from where its scenes are and from the crew's notice linked with it. Pure.
+ * Spec: docs/pantalla-director/misiones-activar.md §3
+ */
+import type { ToneName } from '../../theme'
+import type { AvisoMision } from '../banda/misiones'
+import type { SituacionMision } from './reserva'
+
+export type EstadoMision = 'cumplida' | 'fallida' | 'caducada' | 'jugada' | 'en-sesion' | 'en-curso' | 'en-cartel' | 'en-reserva' | 'sin-preparar'
+
+export const ESTADO_MISION: Record<EstadoMision, { label: string; tono: ToneName }> = {
+  cumplida: { label: 'Cumplida', tono: 'esmeralda' },
+  fallida: { label: 'Fallida', tono: 'rubi' },
+  caducada: { label: 'Caducada', tono: 'cuarzo' },
+  jugada: { label: 'Jugada', tono: 'esmeralda' },
+  'en-sesion': { label: 'En la sesión', tono: 'zafiro' },
+  'en-curso': { label: 'En curso', tono: 'amatista' },
+  'en-cartel': { label: 'En el Cartel', tono: 'topacio' },
+  'en-reserva': { label: 'En la reserva', tono: 'gold' },
+  'sin-preparar': { label: 'Sin preparar', tono: 'cuarzo' },
+}
+
+/** The first rule that holds: a closed notice, then the scenes (all played, some in the session), then the open notice, then the reserve */
+export function estadoMision(s: SituacionMision, aviso: AvisoMision | null): EstadoMision {
+  const a = aviso && !aviso.borrador ? aviso.aviso : null
+  if (a?.estado === 'cumplido') return 'cumplida'
+  if (a?.estado === 'fallido') return 'fallida'
+  if (a && (a.estado === 'rechazado' || a.estado === 'caducado' || a.estado === 'descartado')) return 'caducada'
+  if (s.archivadas.length > 0 && s.enSesion.length === 0 && s.enReserva.length === 0) return 'jugada'
+  if (s.enSesion.length > 0) return 'en-sesion'
+  if (a?.estado === 'aceptado') return 'en-curso'
+  if (a?.estado === 'publicado') return 'en-cartel'
+  if (s.enReserva.length > 0 || aviso?.borrador) return 'en-reserva'
+  return 'sin-preparar'
+}
+
+/** «Barcaza · Reparar» → «Reparar»: the title a new notice starts with */
+export const tituloAvisoDe = (grupo: string) => grupo.split('·').pop()?.trim() || grupo.trim()

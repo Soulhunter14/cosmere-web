@@ -171,11 +171,16 @@ export function quedaTexto(v: EventoVisto, hoy: number): { texto: string; alerta
 
 // ─── The GM screen: the deadline of a mission ─────────────────────────────
 
+/** Every event of a mission of the GM screen (by its group), published or draft, in the calendar's order */
+export function eventosDeMision(banda: BandaEstado, secretos: BandaSecretos, grupo: string): EventoVisto[] {
+  const clave = foldText(grupo).trim()
+  if (!clave) return []
+  return eventosVistos(banda, secretos).filter((v) => v.privado && foldText(v.privado.mision).trim() === clave)
+}
+
 /** The event of a mission of the GM screen (by its group): the pending one that comes first, or else the one closed last */
 export function eventoDeMision(banda: BandaEstado, secretos: BandaSecretos, grupo: string): EventoVisto | null {
-  const clave = foldText(grupo).trim()
-  if (!clave) return null
-  const suyos = eventosVistos(banda, secretos).filter((v) => v.privado && foldText(v.privado.mision).trim() === clave)
+  const suyos = eventosDeMision(banda, secretos, grupo)
   const abiertos = pendientes(suyos, banda.calendario.dia)
   if (abiertos.length) return abiertos[0]
   return suyos.sort((a, b) => (b.evento.cerradoEn ?? '').localeCompare(a.evento.cerradoEn ?? ''))[0] ?? null

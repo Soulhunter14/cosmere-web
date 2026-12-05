@@ -8,12 +8,12 @@
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, Lock } from 'lucide-react'
 import { Badge } from '../../components/ui'
-import { c, font, fs, radius, shadow, tone } from '../../theme'
-import { perjuiciosActivos, type BandaEstado, type BandaSecretos } from '../banda/estado'
+import { c, font, fs, radius, shadow, tone, type ToneName } from '../../theme'
+import { perjuiciosActivos, type BandaCalendario, type BandaEstado, type BandaSecretos } from '../banda/estado'
 import { useBandaPantalla } from './bandaPantalla'
 import { PerjuiciosActivos } from '../banda/PerjuiciosActivos'
 import {
-  ESTADO_EVENTO, MOMENTO, cuandoEvento, eventoDeMision, eventosVistos, fechaTexto, pendientes, quedaTexto, solapesDelDia, vencido,
+  ESTADO_EVENTO, MOMENTO, cuandoEvento, eventoDeMision, eventosVistos, fechaTexto, pendientes, quedaTexto, solapesDelDia, vencido, type EventoVisto,
 } from '../banda/calendario'
 
 /** Events the card lists */
@@ -23,13 +23,16 @@ const MAX_EVENTOS = 4
 export function PlazoMision({ banda, secretos, grupo }: { banda: BandaEstado; secretos: BandaSecretos; grupo: string }) {
   const v = eventoDeMision(banda, secretos, grupo)
   if (!v) return null
-  const hoy = banda.calendario.dia
-  const queda = quedaTexto(v, hoy)
-  const texto = queda
-    ? `${cuandoEvento(v.evento, banda.calendario)} · ${queda.texto}`
-    : `${ESTADO_EVENTO[v.evento.estado].label}: ${v.evento.titulo}`
-  const tono = queda ? (vencido(v, hoy) || queda.alerta ? 'rubi' : 'zafiro') : ESTADO_EVENTO[v.evento.estado].tono
+  const { texto, tono } = insigniaEvento(v, banda.calendario)
   return <Badge tone={tono}>{texto}</Badge>
+}
+
+/** How an event of a mission reads in a badge: when it is and what is left while open, its state and title once closed */
+export function insigniaEvento(v: EventoVisto, cal: BandaCalendario): { texto: string; tono: ToneName } {
+  const hoy = cal.dia
+  const queda = quedaTexto(v, hoy)
+  if (!queda) return { texto: `${ESTADO_EVENTO[v.evento.estado].label}: ${v.evento.titulo}`, tono: ESTADO_EVENTO[v.evento.estado].tono }
+  return { texto: `${cuandoEvento(v.evento, cal)} · ${queda.texto}`, tono: vencido(v, hoy) || queda.alerta ? 'rubi' : 'zafiro' }
 }
 
 export function TarjetaBanda({ cId }: { cId: number }) {

@@ -13,7 +13,7 @@ import type { Era } from '../../types'
 import type { ToneName } from '../../theme'
 import { buttonReset, c, font, fs, radius, tone } from '../../theme'
 import {
-  metaCumplida, type Actor, type BandaEstado, type BandaSecretos, type EstadoMeta, type MejoraOrganizacion, type MetaBanda, type RecompensaMeta,
+  metaCumplida, perjuiciosActivos, type Actor, type BandaEstado, type BandaSecretos, type EstadoMeta, type MejoraOrganizacion, type MetaBanda, type RecompensaMeta,
 } from './estado'
 import {
   abandonarMeta, borrarMeta, marcarHito, metasActivas, nombreMejoraOrganizacion, nombreRecompensa, nombresAsignados, quitarMejoraOrganizacion,
@@ -22,6 +22,7 @@ import {
 import { textoSuave, useEjecutar } from './etiquetas'
 import { TextoRegla } from './piezas'
 import { ConcluirMetaSheet, MetaSheet } from './hojasMetas'
+import { PerjuiciosActivos } from './PerjuiciosActivos'
 
 const ESTADO: Record<EstadoMeta, { label: string; tono: ToneName }> = {
   activa: { label: 'En marcha', tono: 'gold' },
@@ -63,6 +64,7 @@ export function PanelMetas({ banda, secretos, catalogo, era, editable, actores, 
 
   return (
     <div style={{ display: 'grid', gap: 18 }}>
+      <PerjuiciosActivos perjuicios={perjuiciosActivos(banda)} />
       <section style={{ display: 'grid', gap: 10 }}>
         <SectionTitle
           as="h3"
@@ -297,6 +299,12 @@ function TarjetaMeta({ meta, mejora, oculta, banda, catalogo, editable, onHito, 
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: 'block', fontSize: fs.base, color: h.hecho ? c.muted : c.text, textDecoration: h.hecho ? 'line-through' : 'none' }}>{h.texto}</span>
                 {h.hecho && h.en && <span style={{ display: 'block', fontSize: fs.xs, color: c.subtle }}>Cumplido el {fecha(h.en)}</span>}
+                {activa && !h.hecho && h.perjuicio && (
+                  <span style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: fs.xs, lineHeight: 1.45, color: c.muted, marginTop: 2 }}>
+                    <TriangleAlert size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2, color: tone.rubi.fg }} />
+                    <span><span className="sr-only">Perjuicio hasta cumplirlo: </span>{h.perjuicio}</span>
+                  </span>
+                )}
               </span>
             </>
           )

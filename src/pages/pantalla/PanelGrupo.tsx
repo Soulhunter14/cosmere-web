@@ -20,6 +20,7 @@ import { useCreacionPantalla } from './creacionPantalla'
 import { TarjetaCreacion } from './SesionCreacion'
 import { vivos } from '../../lib/personajes'
 import { ComprobacionNivel1 } from './ComprobacionNivel1'
+import { TarjetaBanda } from './TarjetaBanda'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
@@ -68,6 +69,8 @@ export function PanelGrupo() {
   return (
     <div style={stack(14)}>
       <h2 className="sr-only">Grupo</h2>
+      {/* The harms the crew suffers because of its goals (worlds with a crew sheet) */}
+      {cfg.features.banda && <TarjetaBanda cId={cId} />}
       {/* While someone is still at level 0 or 1, the check of the sheets against character creation (worlds that offer it) */}
       {cfg.features.comprobacionNivel1 && grupo.some((ch) => ch.level <= 1) && (
         <ComprobacionNivel1 personajes={grupo.filter((ch) => ch.level <= 1)} cId={cId} />

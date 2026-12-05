@@ -4,7 +4,7 @@
  * Spec: docs/banda/propuesta-metas.md
  */
 import { useState } from 'react'
-import { Lock, Plus, X } from 'lucide-react'
+import { Lock, Plus, TriangleAlert, X } from 'lucide-react'
 import { Badge, Button, ErrorMessage, Field, IconButton, Input, Segmented, Select, Sheet, Switch, Textarea } from '../../components/ui'
 import type { CatalogoBanda } from '../../lib/banda/tipos'
 import type { Era } from '../../types'
@@ -61,8 +61,8 @@ export function MetaSheet({ meta, banda, secretos, catalogo, era, actores, onClo
   const [perjuicio, setPerjuicio] = useState(meta?.perjuicio ?? '')
   // Every milestone gets its id now, so editing one keeps whether it was met
   const [hitos, setHitos] = useState(() => meta
-    ? meta.hitos.map((h) => ({ id: h.id, texto: h.texto, hecho: h.hecho }))
-    : Array.from({ length: HITOS_INICIALES }, () => ({ id: nuevoId(), texto: '', hecho: false })))
+    ? meta.hitos.map((h) => ({ id: h.id, texto: h.texto, hecho: h.hecho, perjuicio: h.perjuicio }))
+    : Array.from({ length: HITOS_INICIALES }, () => ({ id: nuevoId(), texto: '', hecho: false, perjuicio: '' })))
   const [asignadaA, setAsignadaA] = useState(meta?.asignadaA ?? [])
   const guardada = meta ? secretos.recompensasMetas[meta.id] : undefined
   const [recompensa, setRecompensa] = useState<RecompensaMeta | null>(guardada ?? (meta ? null : recompensaInicial('mejora-refugio', banda, catalogo, era)))
@@ -105,33 +105,48 @@ export function MetaSheet({ meta, banda, secretos, catalogo, era, actores, onClo
 
         <fieldset style={grupo}>
           <legend style={leyenda}>Hitos</legend>
-          <p style={{ ...textoSuave, fontSize: fs.xs, marginTop: -4 }}>Se cumplen en cualquier orden. Los vacíos no se guardan.</p>
+          <p style={{ ...textoSuave, fontSize: fs.xs, marginTop: -4 }}>
+            Se cumplen en cualquier orden. Los vacíos no se guardan. Cada hito puede llevar un perjuicio que la banda sufre hasta cumplirlo; lo ven los jugadores.
+          </p>
           {hitos.map((h, i) => (
-            <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span aria-hidden style={{ width: 22, textAlign: 'center', fontSize: fs.sm, color: h.hecho ? tone.esmeralda.fg : c.subtle, fontWeight: 650 }}>{i + 1}</span>
-              <Input
-                aria-label={`Hito ${i + 1}${h.hecho ? ' (cumplido)' : ''}`}
-                value={h.texto}
-                onChange={(e) => setHitos((l) => l.map((x) => (x.id === h.id ? { ...x, texto: e.target.value } : x)))}
-                placeholder={EJEMPLOS[i] ?? 'Otro hito'}
-                maxLength={120}
-                style={{ flex: 1 }}
-              />
-              {hitos.length > 1 && (
-                <IconButton label={`Quitar el hito ${i + 1}`} onClick={() => setHitos((l) => l.filter((x) => x.id !== h.id))}><X size={18} aria-hidden /></IconButton>
-              )}
+            <div key={h.id} style={{ display: 'grid', gap: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span aria-hidden style={{ width: 22, textAlign: 'center', fontSize: fs.sm, color: h.hecho ? tone.esmeralda.fg : c.subtle, fontWeight: 650 }}>{i + 1}</span>
+                <Input
+                  aria-label={`Hito ${i + 1}${h.hecho ? ' (cumplido)' : ''}`}
+                  value={h.texto}
+                  onChange={(e) => setHitos((l) => l.map((x) => (x.id === h.id ? { ...x, texto: e.target.value } : x)))}
+                  placeholder={EJEMPLOS[i] ?? 'Otro hito'}
+                  maxLength={120}
+                  style={{ flex: 1 }}
+                />
+                {hitos.length > 1 && (
+                  <IconButton label={`Quitar el hito ${i + 1}`} onClick={() => setHitos((l) => l.filter((x) => x.id !== h.id))}><X size={18} aria-hidden /></IconButton>
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 28, paddingRight: hitos.length > 1 ? 50 : 0 }}>
+                <TriangleAlert size={15} aria-hidden style={{ flexShrink: 0, color: tone.rubi.fg }} />
+                <Input
+                  aria-label={`Perjuicio hasta cumplir el hito ${i + 1} (opcional)`}
+                  value={h.perjuicio}
+                  onChange={(e) => setHitos((l) => l.map((x) => (x.id === h.id ? { ...x, perjuicio: e.target.value } : x)))}
+                  placeholder={h.hecho ? 'Cumplido: su perjuicio ya no se aplica' : 'Perjuicio hasta cumplirlo (opcional)'}
+                  maxLength={300}
+                  style={{ flex: 1, fontSize: fs.sm }}
+                />
+              </div>
             </div>
           ))}
           {hitos.length < MAX_HITOS && (
             <div>
-              <Button size="sm" variant="ghost" icon={<Plus size={15} aria-hidden />} onClick={() => setHitos((l) => [...l, { id: nuevoId(), texto: '', hecho: false }])}>
+              <Button size="sm" variant="ghost" icon={<Plus size={15} aria-hidden />} onClick={() => setHitos((l) => [...l, { id: nuevoId(), texto: '', hecho: false, perjuicio: '' }])}>
                 Añadir hito
               </Button>
             </div>
           )}
         </fieldset>
 
-        <Field label="Perjuicio mientras siga activa" hint="Opcional; lo ven los jugadores.">
+        <Field label="Perjuicio de toda la meta" hint="Opcional: el que dura mientras siga activa, cumpla los hitos que cumpla. Lo ven los jugadores.">
           <Textarea value={perjuicio} onChange={(e) => setPerjuicio(e.target.value)} rows={2} maxLength={300} placeholder="La barcaza hace agua: dormir a bordo no es un descanso tranquilo." />
         </Field>
 

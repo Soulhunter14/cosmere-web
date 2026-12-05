@@ -50,6 +50,11 @@ export interface EscenaGuion {
   imagenes: ImagenEscena[]
   /** Who makes the decisions of the scene (`decide:`): «todos», a legacy («convicto») or a character's name; '' = all of them */
   decide: string
+  /**
+   * Side missions the scene can open (`mision:` lines): the `# Grupo` of each mission, as written. The scene shows «Activar misión»
+   * for each one (docs/pantalla-director/misiones-activar.md)
+   */
+  misiones: string[]
   /** Text before the first `###` section */
   cuerpo: Bloque[]
   secciones: Seccion[]
@@ -99,7 +104,7 @@ const TIPOS: Record<string, TipoEscena> = {
   decision: 'choice', choice: 'choice',
 }
 
-const CLAVES_META = ['tipo', 'grupo', 'apartado', 'fuente', 'enemigos', 'empeno', 'contadores', 'contador', 'imagen', 'imagenes', 'decide'] as const
+const CLAVES_META = ['tipo', 'grupo', 'apartado', 'fuente', 'enemigos', 'empeno', 'contadores', 'contador', 'imagen', 'imagenes', 'decide', 'mision'] as const
 type ClaveMeta = (typeof CLAVES_META)[number]
 const RE_META = /^([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\s*:\s*(.*)$/
 const claveMeta = (linea: string): [ClaveMeta, string] | null => {
@@ -213,7 +218,7 @@ function leerEscenaSinCache(md: string): EscenaGuion {
   i++
 
   const e: EscenaGuion = {
-    titulo, tipo: 'narrative', grupo: '', apartado: '', fuente: '', enemigos: [], empeno: null, contadores: [], imagenes: [], decide: '', cuerpo: [], secciones: [],
+    titulo, tipo: 'narrative', grupo: '', apartado: '', fuente: '', enemigos: [], empeno: null, contadores: [], imagenes: [], decide: '', misiones: [], cuerpo: [], secciones: [],
   }
   // Metadata: «clave: valor» lines right under the title
   for (; i < ls.length; i++) {
@@ -228,7 +233,9 @@ function leerEscenaSinCache(md: string): EscenaGuion {
     else if (k === 'empeno') e.empeno = empenoDeMeta(v)
     else if (k === 'contadores' || k === 'contador') e.contadores.push(...v.split(/[,;]/).map((s) => s.trim()).filter(Boolean))
     else if (k === 'decide') e.decide = v
-    else {
+    else if (k === 'mision') {
+      if (v && !e.misiones.some((x) => normalizar(x) === normalizar(v))) e.misiones.push(v)
+    } else {
       const img = imagenDeMeta(v)
       if (img) e.imagenes.push(img)
     }
@@ -577,6 +584,8 @@ export const FORMATO_GUION = `Formato del guion (Markdown):
   - \`empeño:\` 6 éxitos antes de 4 fallos
   - \`contadores:\` Daño del barco, Días en Karanak
   - \`decide:\` quién toma las decisiones de la escena: todos (por defecto), un legado (convicto) o el nombre de un PJ
+  - \`mision:\` Mercado · La noche del foso  (una línea por misión secundaria que la escena puede abrir, con el «# Grupo» de esa
+    misión; es una herramienta del director, no una prueba ni una decisión: ponla solo si el director la pide)
 - Cuerpo de la escena: párrafos para el director; las líneas que empiezan por \`> \` son el texto para leer en voz alta.
 - Secciones \`### …\` con viñetas \`- \`. La pantalla da función a estas:
   - \`### Pruebas\`: \`- **Habilidad CD 14**: para qué sirve. Éxito: … Fallo: …\` o, si es enfrentada,

@@ -5,7 +5,7 @@
  * started yet can go back whole (a scene without a group goes back alone). Pure functions, no React.
  */
 import { foldText as normalizar } from '../../lib/catalogo'
-import { claveEscenaPropia, esOmitida, quitarEscena, type EscenaPropia, type PantallaEstado } from './estado'
+import { claveEscenaPropia, esOmitida, quitarEscena, type EscenaArchivada, type EscenaPropia, type PantallaEstado } from './estado'
 import { escribirGuion, leerEscena, marcasDeMesa, posicionTras } from './guion'
 
 export interface Mision {
@@ -142,6 +142,28 @@ export function devolverAReserva(b: PantallaEstado, id: string, nuevoId: () => s
   for (const e of m.escenas) quitarEscena(b, e.id)
   b.reserva = meterEnReserva(b.reserva, m.escenas, nuevoId).reserva
   return m.escenas.length
+}
+
+/** Where the scenes of a mission are now (by its group): what «Activar misión» and the reserve show about it */
+export interface SituacionMision {
+  /** In the reserve, in its order */
+  enReserva: EscenaPropia[]
+  /** In the session, in the session's order (played and skipped ones too, until the session ends) */
+  enSesion: EscenaPropia[]
+  /** Already gone with a closed session (or the open one), most recent session first */
+  archivadas: EscenaArchivada[]
+}
+
+/** The scenes of a mission in the reserve, the session and the log. A mission nobody prepared has none anywhere */
+export function situacionMision(b: PantallaEstado, grupo: string): SituacionMision {
+  const g = normalizar(grupo)
+  if (!g) return { enReserva: [], enSesion: [], archivadas: [] }
+  const delGrupo = (e: EscenaPropia) => claveGrupo(e.md) === g
+  return {
+    enReserva: b.reserva.filter(delGrupo),
+    enSesion: b.escenasPropias.filter(delGrupo),
+    archivadas: [...(b.sesion?.escenas ?? []), ...b.historial.flatMap((s) => s.escenas)].filter((e) => normalizar(e.grupo) === g),
+  }
 }
 
 /** Removes scenes from the reserve (a whole mission or one scene) */

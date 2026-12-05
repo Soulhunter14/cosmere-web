@@ -31,6 +31,7 @@ import { Apartado, CabeceraEscena, Conmutador, EnLinea, Galeria, LeerEnVozAlta, 
 import { ALTO_MIN_ESCENA, BAJO_LA_BARRA, irAEscena } from './escenas'
 import { devolverAReserva, escenasDeMision, meterEnReserva, misionEnSesion, type MisionEnSesion } from './reserva'
 import { HojaReserva } from './PanelReserva'
+import { MisionesEscena } from './MisionesEscena'
 import { DecisionGuion } from './DecisionGuion'
 import { DialogoTerminarSesion } from './SesionCreacion'
 import { useAccionesSesionCreacion } from './sesionCreacionAcciones'
@@ -555,6 +556,7 @@ function DetalleGuion({
       {e.contadores.length > 0 && <Contadores key={esc.id} escenaId={esc.id} nombres={e.contadores} />}
       {e.secciones.map((s, k) => <SeccionGuion key={`${s.titulo}-${k}`} seccion={s} escenaId={esc.id} e={e} escala={escala} />)}
       {e.enemigos.length > 0 && <EnemigosEscena esc={esc} e={e} />}
+      {e.misiones.length > 0 && <MisionesEscena misiones={e.misiones} onVer={ir} />}
 
       <nav aria-label="Escenas vecinas" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
         <Button size="sm" variant="ghost" icon={<ChevronLeft size={16} aria-hidden />} disabled={!anterior} onClick={() => anterior && ir(anterior.id)}>
@@ -1100,6 +1102,7 @@ function resumenEscena(e: EscenaGuion): string {
     e.enemigos.length && `enemigos: ${e.enemigos.map((x) => `${x.cantidad} ${x.nombre}`).join(', ')}`,
     e.empeno && `empeño ${e.empeno.exitos}/${e.empeno.fallos}`,
     e.contadores.length && `contadores: ${e.contadores.join(', ')}`,
+    e.misiones.length && `misiones: ${e.misiones.join(', ')}`,
     e.secciones.length && `secciones: ${e.secciones.map((s) => s.titulo).join(', ')}`,
   ].filter(Boolean).join(' · ')
 }

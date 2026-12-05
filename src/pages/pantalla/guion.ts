@@ -8,7 +8,7 @@
 import { foldText as normalizar } from '../../lib/catalogo'
 import type { AdventureChapter, Combat, Scene, SceneTable } from '../../data/libros/tipos'
 import {
-  CLAVES_EFECTO, claveContador, claveResultado, prefijoDecision, type ClaveEfecto, type Efecto, type EnemigoEscena, type EscenaArchivada,
+  CLAVES_EFECTO, claveContador, claveResultado, esOmitida, prefijoDecision, type ClaveEfecto, type Efecto, type EnemigoEscena, type EscenaArchivada,
   type EscenaPropia, type ImagenEscena, type PantallaEstado, type ProgresoEmpeno, type TipoEscena,
 } from './estado'
 import { cantidadDe, enemigosDeTexto } from './adversarios'
@@ -360,8 +360,11 @@ export const cuentaEmpeno = (p: ProgresoEmpeno) => `${p.exitos} éxito${p.exitos
 export const estadoEmpeno = (p: ProgresoEmpeno, objetivo: Empeno): EstadoEmpeno =>
   p.exitos >= objetivo.exitos ? 'superado' : p.fallos >= objetivo.fallos ? 'fracasado' : 'en curso'
 
-/** What the table noted on a scene of the session: tests passed or failed, what each character decided, the endeavour and the counters */
-export function detallesEscena(b: PantallaEstado, esc: EscenaPropia): string[] {
+/**
+ * What the table noted on a scene of the session: tests passed or failed, what each character decided, the endeavour and the
+ * counters. Without `conDecisiones`, only what goes when the scene leaves the session (the decisions stay in the record).
+ */
+export function detallesEscena(b: PantallaEstado, esc: EscenaPropia, conDecisiones = true): string[] {
   const e = leerEscena(esc.md)
   const detalles: string[] = []
   for (const s of e.secciones.filter((x) => x.clase === 'pruebas')) {
@@ -373,7 +376,7 @@ export function detallesEscena(b: PantallaEstado, esc: EscenaPropia): string[] {
       }
     }
   }
-  for (const s of e.secciones.filter((x) => x.clase === 'decision')) {
+  for (const s of conDecisiones ? e.secciones.filter((x) => x.clase === 'decision') : []) {
     const d = leerDecision(s, e.decide)
     const prefijo = prefijoDecision(e.grupo, e.titulo, d.pregunta)
     for (const [k, el] of Object.entries(b.decisiones)) {
@@ -391,10 +394,13 @@ export function detallesEscena(b: PantallaEstado, esc: EscenaPropia): string[] {
   return detalles
 }
 
-/** A played scene as it goes with its session when the session closes (`terminarSesion`) */
+/** What the table marked on a scene (tests, endeavour, counters) that is lost when it leaves the session */
+export const marcasDeMesa = (b: PantallaEstado, esc: EscenaPropia) => detallesEscena(b, esc, false)
+
+/** A played (or skipped) scene as it goes with its session when the session closes (`terminarSesion`) */
 export function archivarEscena(b: PantallaEstado, esc: EscenaPropia): EscenaArchivada {
   const e = leerEscena(esc.md)
-  return { id: esc.id, grupo: e.grupo, titulo: e.titulo, md: esc.md, detalles: detallesEscena(b, esc) }
+  return { id: esc.id, grupo: e.grupo, titulo: e.titulo, md: esc.md, detalles: detallesEscena(b, esc), omitida: esOmitida(b, esc.id) }
 }
 
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Archive, ArrowDown, ArrowUp, BookMarked, BookOpen, Check, ChevronLeft, ChevronRight, ClipboardCopy, Dices, Download, FileUp, GitFork, Info, Lightbulb, ListPlus, Pencil, Pin, Plus,
-  ScrollText, Signpost, Square, Swords, Trash2, TrendingUp, Upload, UserPlus, UserRound, Users, X, type LucideIcon,
+  ScrollText, Signpost, SkipForward, Square, Swords, Trash2, TrendingUp, Upload, UserPlus, UserRound, Users, X, type LucideIcon,
 } from 'lucide-react'
 import { charactersApi } from '../../api/characters'
 import { diaryApi } from '../../api/diary'
@@ -14,7 +14,7 @@ import type { Character } from '../../types'
 import type { WorldConfig } from '../../worlds/types'
 import { guardarPreferencia, leerPreferencia, useCatalogo, usePaneles, usePantalla } from './contexto'
 import {
-  MAX_ENCUENTROS, anotar, cambiarDeEscena, claveContador, claveEscenaPropia, claveResultado, encuentroEnPantalla, marcar, nuevoId, numeroSiguiente,
+  MAX_ENCUENTROS, anotar, cambiarDeEscena, cerrarEscena, claveContador, claveEscenaPropia, claveResultado, encuentroEnPantalla, esOmitida, nuevoId, numeroSiguiente,
   quitarEscena, type EscenaPropia, type PantallaEstado, type ProgresoEmpeno, type ResultadoPrueba,
 } from './estado'
 import {
@@ -29,7 +29,7 @@ import { copiarTexto, descargarTexto, promptSiguienteGuion, type EscenaJugada } 
 import { ESCENA_META } from './meta'
 import { Apartado, CabeceraEscena, Conmutador, EnLinea, Galeria, LeerEnVozAlta, NavegadorEscenas, TecladoNumerico, Tesela } from './piezas'
 import { ALTO_MIN_ESCENA, BAJO_LA_BARRA, irAEscena } from './escenas'
-import { devolverAReserva, meterEnReserva } from './reserva'
+import { devolverAReserva, escenasDeMision, meterEnReserva, misionEnSesion, type MisionEnSesion } from './reserva'
 import { HojaReserva } from './PanelReserva'
 import { DecisionGuion } from './DecisionGuion'
 import { DialogoTerminarSesion } from './SesionCreacion'
@@ -227,14 +227,14 @@ function escenasParaPrompt(estado: PantallaEstado): EscenaJugada[] {
   const ref = estado.escenaActual
   const archivadas = estado.sesion ? [] : (estado.historial[0]?.escenas ?? [])
   return [
-    ...archivadas.map((e): EscenaJugada => ({ grupo: e.grupo, titulo: e.titulo, estado: 'jugada', detalles: e.detalles })),
+    ...archivadas.map((e): EscenaJugada => ({ grupo: e.grupo, titulo: e.titulo, estado: e.omitida ? 'omitida' : 'jugada', detalles: e.detalles })),
     ...estado.escenasPropias.map((esc): EscenaJugada => {
       const e = leerEscena(esc.md)
       const actual = ref?.origen === 'propia' && ref.escenaId === esc.id
       return {
         grupo: e.grupo,
         titulo: e.titulo,
-        estado: actual ? 'actual' : estado.marcas[claveEscenaPropia(esc.id)] ? 'jugada' : 'pendiente',
+        estado: actual ? 'actual' : estado.marcas[claveEscenaPropia(esc.id)] ? (esOmitida(estado, esc.id) ? 'omitida' : 'jugada') : 'pendiente',
         detalles: detallesEscena(estado, esc),
       }
     }),
@@ -370,6 +370,7 @@ function IndiceGuion({ seleccion, onElegir, escenas, filtro }: {
         return {
           id: esc.id, titulo: e.titulo, tipo: e.tipo, grupo: e.grupo,
           jugada: !!estado.marcas[claveEscenaPropia(esc.id)],
+          omitida: esOmitida(estado, esc.id),
           actual: ref?.origen === 'propia' && ref.escenaId === esc.id,
         }
       })}
@@ -378,6 +379,54 @@ function IndiceGuion({ seleccion, onElegir, escenas, filtro }: {
 }
 
 // ── One scene ────────────────────────────────────────────────────────────────
+
+/** A scene title in quotes, unless it already has some («Los Hijos de la Ceniza: «La célula»») */
+const entreComillas = (t: string) => (t.includes('«') ? t : `«${t}»`)
+const listaTitulos = (titulos: string[]) => titulos.map(entreComillas).join(', ')
+
+/** Confirmation of «Devolver a la reserva»: which scenes go back, in order, and whether they join some already there */
+function MensajeDevolver({ mision: m }: { mision: MisionEnSesion }) {
+  const { estado } = usePantalla()
+  const n = m.escenas.length
+  if (!m.grupo || n === 1) {
+    return <>Sale de la sesión y vuelve a la reserva{m.grupo ? ` como la misión «${m.grupo}»` : ''}, para añadirla cuando haga falta.</>
+  }
+  const enReserva = escenasDeMision(estado.reserva, m.grupo).length
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left' }}>
+      <p>Vuelven sus {n} escenas, en este orden:</p>
+      <ol style={{ margin: 0, paddingLeft: 22, listStyle: 'decimal', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {m.escenas.map((x) => <li key={x.id}>{leerEscena(x.md).titulo}</li>)}
+      </ol>
+      <p>
+        Salen de la sesión y quedan juntas en la reserva como una sola misión, para añadirla cuando haga falta.
+        {enReserva > 0 && ` Se juntan con ${enReserva === 1 ? 'la escena' : `las ${enReserva} escenas`} de esa misión que ya ${enReserva === 1 ? 'estaba' : 'estaban'} en la reserva.`}
+      </p>
+    </div>
+  )
+}
+
+/** Why a mission of the session cannot go back to the reserve, scene by scene */
+function MotivosNoDevolver({ mision: m }: { mision: MisionEnSesion }) {
+  const b = m.bloqueo
+  if (!b) return null
+  const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios)
+  const motivos = [
+    b.jugadas.length > 0 && `${plural(b.jugadas.length, 'Ya está jugada', 'Ya están jugadas')}: ${listaTitulos(b.jugadas)}.`,
+    b.omitidas.length > 0 && `${plural(b.omitidas.length, 'Está omitida', 'Están omitidas')}: ${listaTitulos(b.omitidas)}.`,
+    b.conMarcas.length > 0 && `${plural(b.conMarcas.length, 'Tiene', 'Tienen')} pruebas, contadores o empeño marcados: ${listaTitulos(b.conMarcas)}.`,
+    b.actual && `${entreComillas(b.actual)} es la escena actual.`,
+  ].filter((x): x is string => !!x)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left' }}>
+      <p>{m.grupo ? 'Solo vuelve a la reserva una misión que no se ha empezado, y en esta:' : 'Solo vuelve a la reserva una escena que no se ha empezado, y en esta:'}</p>
+      <ul style={{ margin: 0, paddingLeft: 18, listStyle: 'disc', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {motivos.map((t) => <li key={t}>{t}</li>)}
+      </ul>
+      <p>Quita esas marcas (o la escena actual) y vuelve a intentarlo.</p>
+    </div>
+  )
+}
 
 function DetalleGuion({
   esc, escala, onEscala, onElegir, onEditar, onBorrar, vecinas,
@@ -414,6 +463,9 @@ function DetalleGuion({
   const siguiente = lista[i + 1] ?? null
   const clave = claveEscenaPropia(esc.id)
   const jugada = !!estado.marcas[clave]
+  const omitida = jugada && esOmitida(estado, esc.id)
+  /** The mission this scene belongs to in the session: «Devolver a la reserva» sends it back whole */
+  const mision = misionEnSesion(estado, esc.id)
   const actual = estado.escenaActual?.origen === 'propia' && estado.escenaActual.escenaId === esc.id
   /** To a neighbouring scene from the bottom of this one: the new scene is read from its top */
   const ir = (id: string) => irAEscena('escena-guion', () => onElegir(id), true)
@@ -422,12 +474,12 @@ function DetalleGuion({
     cambiarDeEscena(b, { origen: 'propia', capituloId: null, escenaId: x.id })
     anotar(b, { tipo: 'escena', etiqueta: 'Escena', texto: tituloDe(x) }, ultimoDiario)
   }
-  /** The table moves on: this scene is played and the next one becomes the current one */
-  const pasarALaSiguiente = () => {
+  /** The table moves on: this scene is played (or skipped, with `omitir`) and the next one becomes the current one */
+  const pasarALaSiguiente = (omitir = false) => {
     actualizar((b) => {
       if (!b.marcas[clave]) {
-        marcar(b, clave, true)
-        anotar(b, { tipo: 'avance', etiqueta: 'Escena jugada', texto: e.titulo }, ultimoDiario)
+        cerrarEscena(b, esc.id, true, omitir)
+        anotar(b, { tipo: 'avance', etiqueta: omitir ? 'Escena omitida' : 'Escena jugada', texto: e.titulo }, ultimoDiario)
       }
       if (siguiente) fijarActual(b, siguiente)
       else cambiarDeEscena(b, null)
@@ -453,6 +505,7 @@ function DetalleGuion({
         destacado={esCombate(e) ? <AlEncuentro esc={esc} e={e} /> : undefined}
         actual={actual}
         jugada={jugada}
+        omitida={omitida}
         escala={escala}
         onEscala={onEscala}
         onActual={() => actualizar((b) => {
@@ -460,8 +513,8 @@ function DetalleGuion({
           fijarActual(b, esc)
         })}
         onJugada={() => {
-          // Marking it played moves the table on to the next scene; unmarking only takes the mark off
-          if (jugada) actualizar((b) => marcar(b, clave, false))
+          // Marking it played moves the table on to the next scene; unmarking (played or skipped) only takes the marks off
+          if (jugada) actualizar((b) => cerrarEscena(b, esc.id, false))
           else pasarALaSiguiente()
         }}
         acciones={
@@ -470,7 +523,18 @@ function DetalleGuion({
             <IconButton label="Subir en la sesión" variant="surface" size={36} disabled={!anterior} onClick={() => mover(-1)}><ArrowUp size={15} aria-hidden /></IconButton>
             <IconButton label="Bajar en la sesión" variant="surface" size={36} disabled={!siguiente} onClick={() => mover(1)}><ArrowDown size={15} aria-hidden /></IconButton>
             {!jugada && (
-              <IconButton label={`Devolver ${e.titulo} a la reserva`} title="Devolver a la reserva" variant="surface" size={36} onClick={() => setDevolviendo(true)}>
+              <IconButton label={`Omitir ${e.titulo}`} title="Omitir: no se juega y la mesa pasa a la siguiente" variant="surface" size={36} onClick={() => pasarALaSiguiente(true)}>
+                <SkipForward size={15} aria-hidden />
+              </IconButton>
+            )}
+            {!jugada && mision && (
+              <IconButton
+                label={mision.grupo ? `Devolver la misión ${mision.grupo} a la reserva` : `Devolver ${e.titulo} a la reserva`}
+                title={mision.grupo ? 'Devolver la misión a la reserva' : 'Devolver a la reserva'}
+                variant="surface"
+                size={36}
+                onClick={() => setDevolviendo(true)}
+              >
                 <Archive size={15} aria-hidden />
               </IconButton>
             )}
@@ -506,28 +570,45 @@ function DetalleGuion({
             </Button>
           )
         ) : (
-          <Button variant="gold" icon={<Check size={16} aria-hidden />} onClick={pasarALaSiguiente} style={{ marginLeft: 'auto' }}>
-            {siguiente ? `Jugada · pasar a «${tituloDe(siguiente)}»` : 'Jugada · fin de la sesión'}
-          </Button>
+          <>
+            <Button size="sm" variant="ghost" icon={<SkipForward size={16} aria-hidden />} onClick={() => pasarALaSiguiente(true)} style={{ marginLeft: 'auto' }}>
+              Omitir
+            </Button>
+            <Button variant="gold" icon={<Check size={16} aria-hidden />} onClick={() => pasarALaSiguiente()}>
+              {siguiente ? `Jugada · pasar a «${tituloDe(siguiente)}»` : 'Jugada · fin de la sesión'}
+            </Button>
+          </>
         )}
       </nav>
 
-      <ConfirmDialog
-        open={devolviendo}
-        title={`¿Devolver «${e.titulo}» a la reserva?`}
-        message={`Sale de la sesión y vuelve a la reserva${e.grupo ? `, con «${e.grupo}»` : ''}, para añadirla cuando haga falta.${detallesEscena(estado, esc).length > 0 ? ' Lo que tiene marcado (pruebas, contadores, empeño) se pierde; lo que decidieron los personajes se queda en el registro.' : ''}${actual ? ' Deja de ser la escena actual.' : ''}`}
-        confirmLabel="Devolver"
-        tone="brand"
-        icon="warning"
-        onConfirm={() => { setDevolviendo(false); actualizar((b) => { devolverAReserva(b, esc.id, nuevoId) }) }}
-        onCancel={() => setDevolviendo(false)}
-      />
+      {mision && (mision.bloqueo ? (
+        <ConfirmDialog
+          open={devolviendo}
+          title={mision.grupo ? `No se puede devolver «${mision.grupo}»` : `No se puede devolver «${e.titulo}»`}
+          message={<MotivosNoDevolver mision={mision} />}
+          cancelLabel="Entendido"
+          tone="brand"
+          icon="ban"
+          onCancel={() => setDevolviendo(false)}
+        />
+      ) : (
+        <ConfirmDialog
+          open={devolviendo}
+          title={mision.grupo ? `¿Devolver la misión «${mision.grupo}» a la reserva?` : `¿Devolver «${e.titulo}» a la reserva?`}
+          message={<MensajeDevolver mision={mision} />}
+          confirmLabel="Devolver"
+          tone="brand"
+          icon="warning"
+          onConfirm={() => { setDevolviendo(false); actualizar((b) => { devolverAReserva(b, esc.id, nuevoId) }) }}
+          onCancel={() => setDevolviendo(false)}
+        />
+      ))}
 
       {jugada && todasJugadas && estado.sesion && (
         <section ref={finRef} tabIndex={-1} aria-label="Fin de la sesión" style={{ ...stack(10), padding: 14, borderRadius: radius.md, background: tone.gold.bg, border: `1px solid ${tone.gold.border}`, outline: 'none', scrollMarginBottom: 24 }}>
           <p style={{ ...eyebrow, color: tone.gold.fg }}>Fin de la sesión</p>
           <p style={{ fontSize: fs.sm, color: c.text, lineHeight: 1.45 }}>
-            Todas las escenas están jugadas.{' '}
+            {estado.escenasPropias.some((x) => esOmitida(estado, x.id)) ? 'Todas las escenas están jugadas u omitidas.' : 'Todas las escenas están jugadas.'}{' '}
             {acc.esCreacion
               ? 'Al terminar la sesión de creación, lo decidido queda en cada ficha y la campaña la da por jugada; después, «Personaje creado» en Creación.'
               : 'Al terminar, la sesión pasa a «Sesiones anteriores» con sus anotaciones, desde donde sale el prompt de la crónica.'}

@@ -46,12 +46,12 @@ export function promptCronica(s: SesionMesa, o: { campana: string; mundo: string
 export interface EscenaJugada {
   grupo: string
   titulo: string
-  estado: 'jugada' | 'actual' | 'pendiente'
+  estado: 'jugada' | 'omitida' | 'actual' | 'pendiente'
   /** «Supervivencia CD 14: superada», «Empeño: superado (6 éxitos, 2 fallos)», «Hecho: Los PJ suben a nivel 4» */
   detalles: string[]
 }
 
-const ESTADO_ESCENA: Record<EscenaJugada['estado'], string> = { jugada: 'jugada', actual: 'en juego', pendiente: 'sin jugar' }
+const ESTADO_ESCENA: Record<EscenaJugada['estado'], string> = { jugada: 'jugada', omitida: 'omitida, no se jugó', actual: 'en juego', pendiente: 'sin jugar' }
 
 /**
  * The prompt that asks an AI for the next draft of the script («Guion»): where the story is (last diary chronicle, what was

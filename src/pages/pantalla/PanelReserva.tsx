@@ -138,9 +138,6 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
                             >
                               Ver
                             </Button>
-                            <Button size="sm" variant="secondary" icon={<ListPlus size={15} aria-hidden />} onClick={() => anadir([esc.id], `«${e.titulo}»`)}>
-                              Añadir
-                            </Button>
                             <IconButton label={`Quitar «${e.titulo}» de la reserva`} variant="danger" size={36} onClick={() => setQuitando({ tipo: 'escena', escena: esc })}>
                               <Trash2 size={15} aria-hidden />
                             </IconButton>

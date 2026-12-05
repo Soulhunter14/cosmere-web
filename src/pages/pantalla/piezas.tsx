@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Delete, ExternalLink, ListTree, Pin, PinOff, Projector } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Delete, ExternalLink, ListTree, Pin, PinOff, Projector, SkipForward } from 'lucide-react'
 import { Button, IconButton, Sheet, Switch } from '../../components/ui'
 import { CosmereIcon } from '../../components/CosmereIcon'
 import { PlotIcon } from '../../components/GameIcons'
@@ -304,13 +304,15 @@ export function Conmutador({
 // ── Shared scene header ──────────────────────────────────────────────────────
 
 export function CabeceraEscena({
-  titulo, tipo, kicker, actual = false, jugada = false, onActual, onJugada, escala, onEscala, acciones, destacado,
+  titulo, tipo, kicker, actual = false, jugada = false, omitida = false, onActual, onJugada, escala, onEscala, acciones, destacado,
 }: {
   titulo: string
   tipo: TipoEscena
   kicker?: string
   actual?: boolean
   jugada?: boolean
+  /** Closed without playing it (with `jugada`): it shows «Omitida» instead of «Jugada» */
+  omitida?: boolean
   /** Progress of the session; without them (the book, a static reference) the header has no «Escena actual» or «Jugada» */
   onActual?: () => void
   onJugada?: () => void
@@ -332,7 +334,9 @@ export function CabeceraEscena({
           <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
             <span style={pill(meta.tone)}>{meta.label}</span>
             {actual && <span style={pill(tone.gold)}><Pin size={12} aria-hidden />Escena actual</span>}
-            {jugada && <span style={pill(tone.esmeralda)}><Check size={12} aria-hidden />Jugada</span>}
+            {jugada && (omitida
+              ? <span style={pill(tone.cuarzo)}><SkipForward size={12} aria-hidden />Omitida</span>
+              : <span style={pill(tone.esmeralda)}><Check size={12} aria-hidden />Jugada</span>)}
           </span>
         </div>
       </div>
@@ -344,9 +348,9 @@ export function CabeceraEscena({
           </Button>
         )}
         {onJugada && (
-          <Button size="sm" variant="secondary" icon={<Check size={15} aria-hidden />} onClick={onJugada} aria-pressed={jugada}
-            style={jugada ? { background: tone.esmeralda.bg, border: `1px solid ${tone.esmeralda.border}`, color: tone.esmeralda.fg } : undefined}>
-            {jugada ? 'Jugada' : 'Marcar jugada'}
+          <Button size="sm" variant="secondary" icon={omitida && jugada ? <SkipForward size={15} aria-hidden /> : <Check size={15} aria-hidden />} onClick={onJugada} aria-pressed={jugada}
+            style={jugada ? { background: (omitida ? tone.cuarzo : tone.esmeralda).bg, border: `1px solid ${(omitida ? tone.cuarzo : tone.esmeralda).border}`, color: (omitida ? tone.cuarzo : tone.esmeralda).fg } : undefined}>
+            {jugada ? (omitida ? 'Omitida' : 'Jugada') : 'Marcar jugada'}
           </Button>
         )}
         {acciones}
@@ -386,6 +390,8 @@ export interface EntradaIndice {
   titulo: string
   tipo: TipoEscena
   jugada: boolean
+  /** Closed without playing it (with `jugada`) */
+  omitida?: boolean
   actual: boolean
   /** Book section or script group the index lists it under ('' = none) */
   grupo: string
@@ -522,7 +528,9 @@ export function NavegadorEscenas({
                             {e.titulo}
                           </span>
                           {e.actual && <span style={pill(tone.gold)}><Pin size={12} aria-hidden />Actual</span>}
-                          {e.jugada && <><Check size={16} aria-hidden style={{ color: tone.esmeralda.fg, flexShrink: 0 }} /><span className="sr-only">, jugada</span></>}
+                          {e.jugada && (e.omitida
+                            ? <><SkipForward size={16} aria-hidden style={{ color: tone.cuarzo.fg, flexShrink: 0 }} /><span className="sr-only">, omitida</span></>
+                            : <><Check size={16} aria-hidden style={{ color: tone.esmeralda.fg, flexShrink: 0 }} /><span className="sr-only">, jugada</span></>)}
                         </button>
                       </li>
                     )

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, ClipboardCopy, Copy, Download, NotebookPen, Pencil, Play, Square, Trash2, Undo2 } from 'lucide-react'
+import { Check, ClipboardCopy, Copy, Download, NotebookPen, Pencil, Play, SkipForward, Square, Trash2, Undo2 } from 'lucide-react'
 import { charactersApi } from '../../api/characters'
 import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
 import { Button, ConfirmDialog, Disclosure, EmptyState, Field, IconButton, Input, Sheet, Stepper, Textarea } from '../../components/ui'
@@ -284,10 +284,15 @@ function EscenasArchivadas({ escenas }: { escenas: EscenaArchivada[] }) {
     <ol aria-label="Escenas jugadas" style={{ ...listReset, ...stack(6) }}>
       {escenas.map((e) => (
         <li key={e.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 10px', borderRadius: radius.md, background: c.s1, border: `1px solid ${c.border}` }}>
-          <Tesela t={tone.esmeralda} tam={30}><Check size={15} /></Tesela>
+          {e.omitida
+            ? <Tesela t={tone.cuarzo} tam={30}><SkipForward size={15} /></Tesela>
+            : <Tesela t={tone.esmeralda} tam={30}><Check size={15} /></Tesela>}
           <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
             {e.grupo && <p style={{ ...eyebrow, fontSize: fs.xs }}>{e.grupo}</p>}
-            <p style={{ fontSize: fs.sm + 1, fontWeight: 600, color: c.text, lineHeight: 1.4 }}>{e.titulo}</p>
+            <p style={{ fontSize: fs.sm + 1, fontWeight: 600, color: c.text, lineHeight: 1.4 }}>
+              {e.titulo}
+              {e.omitida && <span style={{ ...pill(tone.cuarzo), marginLeft: 6, verticalAlign: '1px' }}>Omitida</span>}
+            </p>
             {e.detalles.length > 0 && (
               <ul style={{ ...listReset, marginTop: 4, ...stack(2) }}>
                 {e.detalles.map((d, i) => <li key={i} style={{ fontSize: fs.sm, color: c.muted, lineHeight: 1.45 }}>{d}</li>)}

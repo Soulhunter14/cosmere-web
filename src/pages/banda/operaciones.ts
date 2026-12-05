@@ -1056,7 +1056,7 @@ export interface DatosMeta {
   titulo: string
   descripcion: string
   /** In order; a milestone that keeps its id keeps whether it was met */
-  hitos: { id?: string; texto: string }[]
+  hitos: { id?: string; texto: string; perjuicio: string }[]
   asignadaA: { characterId: number; nombre: string }[]
   /** What the crew suffers while it is active */
   perjuicio: string
@@ -1165,7 +1165,7 @@ export const guardarMeta = (datos: DatosMeta): OpBanda => {
     const titulo = exigirTexto(datos.titulo, 'el título de la meta')
     const previo = datos.id ? conMeta(doc.banda, datos.id) : undefined
     const hitos = datos.hitos
-      .map((h, i) => ({ id: idsHitos[i], texto: h.texto.trim() }))
+      .map((h, i) => ({ id: idsHitos[i], texto: h.texto.trim(), perjuicio: h.perjuicio.trim() }))
       .filter((h) => h.texto)
       .map((h) => {
         const antes = previo?.hitos.find((x) => x.id === h.id)

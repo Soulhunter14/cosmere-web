@@ -8,12 +8,13 @@
  * and return valid documents, so a bad document never breaks the page; the private data of workers saved in the public sheet by the
  * first version move to the private part (`necesitaMigrar`). A document with a higher `version` than `VERSION_BANDA` opens read-only.
  * Version 2 added the crew's goals (`metas`) and organization upgrades (`mejorasOrganizacion`); version 3, the goals' harm while active
- * (`perjuicio`) and revealed reward (`recompensa`). An older app would drop them on saving, so it opens a newer sheet read-only.
+ * (`perjuicio`) and revealed reward (`recompensa`); version 4, each milestone's harm until it is met (`HitoMeta.perjuicio`). An older app
+ * would drop them on saving, so it opens a newer sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 3
+export const VERSION_BANDA = 4
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -224,6 +225,8 @@ export interface HitoMeta {
   hecho: boolean
   /** ISO date it was met; null while pending */
   en: string | null
+  /** What the crew suffers until this milestone is met (everyone sees it); empty = none */
+  perjuicio: string
 }
 
 export type TipoRecompensa = 'mejora-refugio' | 'mejora-organizacion' | 'otra'
@@ -306,7 +309,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 3
+  version: 4
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -572,7 +575,7 @@ function normalizarMovimiento(v: unknown): Movimiento {
 function normalizarHito(v: unknown): HitoMeta {
   const r = obj(v)
   const hecho = r.hecho === true
-  return { id: conId(r), texto: str(r.texto), hecho, en: hecho ? strONull(r.en) : null }
+  return { id: conId(r), texto: str(r.texto), hecho, en: hecho ? strONull(r.en) : null, perjuicio: str(r.perjuicio) }
 }
 
 export function normalizarMeta(v: unknown): MetaBanda {
@@ -622,6 +625,29 @@ function normalizarMejoraOrganizacion(v: unknown): MejoraOrganizacion {
 
 /** Every milestone of the goal is met (a goal without milestones never is) */
 export const metaCumplida = (m: Pick<MetaBanda, 'hitos'>) => m.hitos.length > 0 && m.hitos.every((h) => h.hecho)
+
+/** A harm the crew suffers right now: that of an active goal, or that of one of its milestones still pending */
+export interface PerjuicioActivo {
+  /** Stable key for lists */
+  clave: string
+  metaId: string
+  meta: string
+  /** The pending milestone's text; null = the harm of the whole goal */
+  hito: string | null
+  texto: string
+}
+
+/** Every harm in force: of each active goal, its own and then those of its pending milestones (in order) */
+export function perjuiciosActivos(b: Pick<BandaEstado, 'metas'>): PerjuicioActivo[] {
+  return b.metas
+    .filter((m) => m.estado === 'activa')
+    .flatMap((m) => [
+      ...(m.perjuicio ? [{ clave: m.id, metaId: m.id, meta: m.titulo, hito: null, texto: m.perjuicio }] : []),
+      ...m.hitos
+        .filter((h) => !h.hecho && h.perjuicio)
+        .map((h) => ({ clave: `${m.id}:${h.id}`, metaId: m.id, meta: m.titulo, hito: h.texto, texto: h.perjuicio })),
+    ])
+}
 
 /** An amount of money (≥ 0, 2 decimals), or null */
 const importe = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : null)

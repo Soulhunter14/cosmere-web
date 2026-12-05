@@ -48,7 +48,7 @@ export default function MetasDeBandaPersonaje({ campaignId, characterId }: { cam
               </div>
               <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
                 {m.hitos.map((h) => (
-                  <li key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <li key={h.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                     <span
                       aria-hidden
                       style={{
@@ -60,6 +60,12 @@ export default function MetasDeBandaPersonaje({ campaignId, characterId }: { cam
                     </span>
                     <span style={{ fontSize: fs.sm, color: h.hecho ? c.muted : c.text, textDecoration: h.hecho ? 'line-through' : 'none' }}>
                       <span className="sr-only">{h.hecho ? 'Cumplido: ' : 'Pendiente: '}</span>{h.texto}
+                      {!h.hecho && h.perjuicio && (
+                        <span style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: fs.xs, lineHeight: 1.45, color: c.muted, marginTop: 2 }}>
+                          <TriangleAlert size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2, color: tone.rubi.fg }} />
+                          <span><span className="sr-only">Perjuicio hasta cumplirlo: </span>{h.perjuicio}</span>
+                        </span>
+                      )}
                     </span>
                   </li>
                 ))}

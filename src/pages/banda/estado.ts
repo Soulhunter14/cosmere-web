@@ -7,11 +7,13 @@
  * Spec: docs/banda/propuesta.md §4.2. `normalizarBanda` / `normalizarSecretos` accept anything (an empty `{}`, an old or partial document)
  * and return valid documents, so a bad document never breaks the page; the private data of workers saved in the public sheet by the
  * first version move to the private part (`necesitaMigrar`). A document with a higher `version` than `VERSION_BANDA` opens read-only.
+ * Version 2 added the crew's goals (`metas`) and organization upgrades (`mejorasOrganizacion`): an app of version 1 would drop them on
+ * saving, so it opens a version 2 sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 1
+export const VERSION_BANDA = 2
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -213,8 +215,52 @@ export interface AvisoPrivado {
   semanasRestantes: number | null
 }
 
+export type EstadoMeta = 'activa' | 'concluida' | 'abandonada'
+
+/** A milestone of a crew goal: it has its own text and is met in any order */
+export interface HitoMeta {
+  id: string
+  texto: string
+  hecho: boolean
+  /** ISO date it was met; null while pending */
+  en: string | null
+}
+
+/**
+ * A goal of the crew (Manual · Cap. 8 › Metas y recompensas de organización): the director assigns it to one or more characters, it moves
+ * about one milestone per session and, when concluded, the crew gets an organization upgrade instead of a personal reward.
+ * Spec: docs/banda/propuesta-metas.md
+ */
+export interface MetaBanda {
+  id: string
+  titulo: string
+  descripcion: string
+  hitos: HitoMeta[]
+  /** Characters who carry it (a copy of the name: a player only reads their own character) */
+  asignadaA: { characterId: number; nombre: string }[]
+  estado: EstadoMeta
+  /** ISO dates */
+  creadaEn: string
+  cerradaEn: string | null
+}
+
+/** An organization upgrade the crew got by concluding a goal (or that the director gave it) */
+export interface MejoraOrganizacion {
+  id: string
+  /** Id of the catalog's organization upgrade, or 'propia' (a unique one agreed with the director) */
+  mejora: string
+  /** Only own upgrades */
+  nombre?: string
+  /** What exactly it is («Una red de barqueros entre Urteau y Luthadel», «Escondrijo en La Garza») */
+  detalle: string
+  /** The goal that gave it; null when the director added it by hand */
+  metaId: string | null
+  /** ISO date */
+  en: string
+}
+
 export type TipoMovimiento = 'tesoreria' | 'notoriedad' | 'reputacion' | 'escala' | 'banda' | 'refugio' | 'mejora'
-  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'nota'
+  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'meta' | 'nota'
 
 export interface Movimiento {
   id: string
@@ -235,7 +281,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 1
+  version: 2
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -262,6 +308,10 @@ export interface BandaEstado {
   cartel: Aviso[]
   /** Scarcity context chosen the last time weeks passed (the next time starts from it, and the store's market values use it) */
   escasez: string | null
+  /** The crew's goals: the active ones (at most as many as its scale) and the closed ones, newest first */
+  metas: MetaBanda[]
+  /** Organization upgrades the crew has, in the order it got them */
+  mejorasOrganizacion: MejoraOrganizacion[]
   /** Most recent first, at most MAX_REGISTRO */
   registro: Movimiento[]
 }
@@ -351,8 +401,9 @@ const RELACIONES = ['hostil', 'tensa', 'neutral', 'aliada', 'leal'] as const
 const PAPELES = ['contacto', 'patrocinador', 'companero'] as const
 const TIPOS_MOVIMIENTO = [
   'tesoreria', 'notoriedad', 'reputacion', 'escala', 'banda', 'refugio', 'mejora', 'trabajador', 'contacto', 'semanas', 'almacen', 'mercado',
-  'cartel', 'nota',
+  'cartel', 'meta', 'nota',
 ] as const
+const ESTADOS_META = ['activa', 'concluida', 'abandonada'] as const
 const TIPOS_AVISO = ['encargo', 'rumor', 'amenaza'] as const
 const ESTADOS_AVISO = ['publicado', 'aceptado', 'cumplido', 'fallido', 'rechazado', 'caducado', 'descartado'] as const
 const VERDADES = ['cierto', 'falso', 'a-medias'] as const
@@ -489,6 +540,43 @@ function normalizarMovimiento(v: unknown): Movimiento {
     motivo: str(r.motivo),
   }
 }
+
+function normalizarHito(v: unknown): HitoMeta {
+  const r = obj(v)
+  const hecho = r.hecho === true
+  return { id: conId(r), texto: str(r.texto), hecho, en: hecho ? strONull(r.en) : null }
+}
+
+export function normalizarMeta(v: unknown): MetaBanda {
+  const r = obj(v)
+  const estado = uno(r.estado, ESTADOS_META, 'activa')
+  return {
+    id: conId(r),
+    titulo: str(r.titulo),
+    descripcion: str(r.descripcion),
+    hitos: arr(r.hitos).map(normalizarHito),
+    asignadaA: arr(r.asignadaA).map(obj).filter((p) => typeof p.characterId === 'number')
+      .map((p) => ({ characterId: p.characterId as number, nombre: str(p.nombre) })),
+    estado,
+    creadaEn: str(r.creadaEn, new Date(0).toISOString()),
+    cerradaEn: estado === 'activa' ? null : strONull(r.cerradaEn),
+  }
+}
+
+function normalizarMejoraOrganizacion(v: unknown): MejoraOrganizacion {
+  const r = obj(v)
+  return {
+    id: conId(r),
+    mejora: str(r.mejora, 'propia'),
+    ...(typeof r.nombre === 'string' && r.nombre ? { nombre: r.nombre } : {}),
+    detalle: str(r.detalle),
+    metaId: strONull(r.metaId),
+    en: str(r.en, new Date(0).toISOString()),
+  }
+}
+
+/** Every milestone of the goal is met (a goal without milestones never is) */
+export const metaCumplida = (m: Pick<MetaBanda, 'hitos'>) => m.hitos.length > 0 && m.hitos.every((h) => h.hecho)
 
 /** An amount of money (≥ 0, 2 decimals), or null */
 const importe = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : null)
@@ -646,6 +734,8 @@ export function normalizarBanda(raw: unknown): BandaEstado {
     almacen: recortarAlmacen(arr(r.almacen).map(normalizarMercancia).reduce<Mercancia[]>(juntarEnAlmacen, [])),
     cartel: recortarCartel(arr(r.cartel).map(normalizarAviso)),
     escasez: strONull(r.escasez),
+    metas: arr(r.metas).map(normalizarMeta),
+    mejorasOrganizacion: arr(r.mejorasOrganizacion).map(normalizarMejoraOrganizacion),
     registro: arr(r.registro).map(normalizarMovimiento).slice(0, MAX_REGISTRO),
   }
 }

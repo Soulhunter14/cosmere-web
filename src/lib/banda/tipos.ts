@@ -201,6 +201,27 @@ export interface GeneradorCandidatosDef {
   conSecreto: number
 }
 
+/**
+ * An organization upgrade (Manual · Cap. 8 › Mejoras de organización): what the crew gets when it concludes a goal. Each one is picked
+ * once per organization unless `vecesMax` says otherwise
+ */
+export interface MejoraOrganizacionDef extends Fuente {
+  id: string
+  nombre: string
+  /** What it stands for */
+  descripcion: TextoEra
+  /** What it gives */
+  efecto: TextoEra
+  /** How this table plays it */
+  casero?: TextoEra
+  /** Times the crew can pick it (Reclutamiento); absent = once */
+  vecesMax?: number
+  /** What the app does when it is picked: raise the scale, or add a free upgrade to a refuge; absent = it is only kept on the sheet */
+  aplicacion?: 'escala' | 'refugio'
+  /** It gives a «once per session» use the sheet tracks */
+  unaVezPorSesion?: boolean
+}
+
 export interface CatalogoBanda {
   escalaMaxima: number
   notoriedadMaxima: number
@@ -220,6 +241,10 @@ export interface CatalogoBanda {
   reglasRefugio: Definicion[]
   /** What a sponsor is, for the contacts that are one */
   patrocinador: Definicion
+  /** The rules of the crew's goals and organization upgrades, shown on the «Metas» tab */
+  reglasMetas: Definicion[]
+  /** What the crew can get by concluding a goal */
+  mejorasOrganizacion: MejoraOrganizacionDef[]
   tiposOrganizacion: TipoOrganizacionDef[]
   tiposRefugio: TipoRefugioDef[]
   mejorasRefugio: MejoraRefugioDef[]

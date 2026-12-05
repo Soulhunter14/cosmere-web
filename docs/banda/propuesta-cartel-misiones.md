@@ -7,7 +7,8 @@ quedan **en curso** hasta que el director los cierra.
 > **Avisos obligatorios** (Xavi, 5 dic 2026): el director puede marcar un aviso como **obligatorio** (`Aviso.obligatorio`, interruptor
 > en la hoja del aviso). Los jugadores solo pueden aceptarlo: no ven «Rechazar», la tarjeta lleva la etiqueta «Obligatorio» y
 > `rechazarAviso` lo impide («Este aviso es obligatorio…»). El director aún puede retirarlo o borrarlo. `VERSION_BANDA` pasa a 5. Caso
-> de uso: los dos encargos de Enge de la barcaza («Madera para el barco», «Una carpintera de ribera»), condición de las literas.
+> de uso: los encargos de Enge de la barcaza, uno por hito de «Una nueva banda, un nuevo escondrijo» (Conseguir materiales, Reparar,
+> Licencia; hoy publicados «Madera para el barco» y «Una carpintera de ribera»), condición de las literas.
 
 Es el «Tablón de oportunidades» del bucle de juego de la biblia (*Biblia de campaña › La banda › El bucle de juego*: el máster
 ofrece 2 o 3 encargos, rumores o amenazas y los jugadores eligen). Lo que queda para más adelante está en el §7.

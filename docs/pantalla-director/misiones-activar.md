@@ -23,7 +23,7 @@ No hay cambios en la API ni migraciones: la pantalla y la banda son documentos J
 | 5 | Activar abre una hoja de confirmación. **«La banda ya la acepta»** viene marcado por defecto: el aviso queda «En curso». Si se desmarca, solo se publica. |
 | 6 | El aviso guarda la misión en su **parte privada** (`AvisoPrivado.mision`). El hito al que sirve es **público** (`Aviso.hito`): los jugadores ven «Hito de la meta …». |
 | 7 | **El estado de una misión no se guarda: se calcula** a partir de su aviso y de dónde están sus escenas. |
-| 8 | Activar guarda primero la banda y después la pantalla. Si falla el segundo paso, se puede volver a pulsar sin duplicar nada. |
+| 8 | Activar aplica primero el cambio de la banda, que se valida en el momento, y después el de la pantalla. Si la banda no lo admite, no se toca nada. Si después falla el guardado de la banda en el servidor, la hoja lo dice y se puede volver a activar sin duplicar nada: encuentra el aviso que ya hay y las escenas que ya están en la sesión. |
 
 ## 2. Formato (`docs/pantalla-director/guion-formato.md` y `FORMATO_GUION`)
 

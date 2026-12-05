@@ -133,6 +133,8 @@ export interface WorldConfig {
     caminoInicial: boolean
     /** The sheet shows and edits expertises («Pericias», in Trasfondo); the creation session's come with «Aplicar a la ficha» */
     pericias: boolean
+    /** «Comprobar fichas de nivel 1» in the Grupo panel of the director's screen: every step of character creation checked on each sheet (Mistborn) */
+    comprobacionNivel1: boolean
   }
   /** The 18 standard skills: the character sheet, the dice roller and the NPC page all read this table */
   habilidades: HabilidadDef[]

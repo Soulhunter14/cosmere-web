@@ -1,20 +1,23 @@
 /**
  * «Metas» tab: the crew's goals (Manual · Cap. 8 › Metas y recompensas de organización) and the organization upgrades it got by concluding
- * them. As many active goals as the scale; each one has named milestones, met in any order, and is carried by one or more characters.
+ * them. Up to the catalog's cap of active goals (our rule: 3); each one has named milestones, met in any order, is carried by one or more
+ * characters, makes the crew suffer a harm while active and hides its reward until concluded (only the director sees it before).
  * The director creates, edits, marks, concludes, abandons and deletes them; the players it is shared with read them.
  * Spec: docs/banda/propuesta-metas.md
  */
 import { useState } from 'react'
-import { Check, Flag, Pencil, Plus, Target, Trash2, Trophy } from 'lucide-react'
+import { Check, Flag, Lock, Pencil, Plus, Target, Trash2, TriangleAlert, Trophy } from 'lucide-react'
 import { Badge, Button, Card, ConfirmDialog, Disclosure, EmptyState, ErrorMessage, IconButton, SectionTitle, Switch } from '../../components/ui'
 import type { CatalogoBanda } from '../../lib/banda/tipos'
 import type { Era } from '../../types'
 import type { ToneName } from '../../theme'
 import { buttonReset, c, font, fs, radius, tone } from '../../theme'
-import { metaCumplida, type Actor, type BandaEstado, type EstadoMeta, type MejoraOrganizacion, type MetaBanda } from './estado'
 import {
-  abandonarMeta, borrarMeta, marcarHito, metasActivas, nombreMejoraOrganizacion, nombresAsignados, quitarMejoraOrganizacion, topeMetas,
-  usarVentaja, ventajaDeMejora, type OpBanda,
+  metaCumplida, type Actor, type BandaEstado, type BandaSecretos, type EstadoMeta, type MejoraOrganizacion, type MetaBanda, type RecompensaMeta,
+} from './estado'
+import {
+  abandonarMeta, borrarMeta, marcarHito, metasActivas, nombreMejoraOrganizacion, nombreRecompensa, nombresAsignados, quitarMejoraOrganizacion,
+  topeMetas, usarVentaja, ventajaDeMejora, type OpBanda,
 } from './operaciones'
 import { textoSuave, useEjecutar } from './etiquetas'
 import { TextoRegla } from './piezas'
@@ -30,8 +33,10 @@ const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-ES', { day: 
 
 type Confirmacion = { tipo: 'abandonar' | 'borrar'; meta: MetaBanda } | { tipo: 'quitar-mejora'; mejora: MejoraOrganizacion }
 
-export function PanelMetas({ banda, catalogo, era, editable, actores, aplicar }: {
+export function PanelMetas({ banda, secretos, catalogo, era, editable, actores, aplicar }: {
   banda: BandaEstado
+  /** The director's private part (the hidden rewards); null for a player */
+  secretos: BandaSecretos | null
   catalogo: CatalogoBanda
   era: Era | null
   /** The director */
@@ -45,7 +50,7 @@ export function PanelMetas({ banda, catalogo, era, editable, actores, aplicar }:
   const { error, ejecutar } = useEjecutar(aplicar)
 
   const activas = metasActivas(banda)
-  const tope = topeMetas(banda)
+  const tope = topeMetas(banda, catalogo)
   const cerradas = banda.metas.filter((m) => m.estado !== 'activa').sort((a, b) => (b.cerradaEn ?? '').localeCompare(a.cerradaEn ?? ''))
   const hayHueco = activas.length < tope
 
@@ -68,14 +73,14 @@ export function PanelMetas({ banda, catalogo, era, editable, actores, aplicar }:
           Metas en marcha
         </SectionTitle>
         <p style={textoSuave}>
-          {activas.length} de {tope} · con escala {banda.escala}, la banda persigue como máximo {tope} {tope === 1 ? 'meta' : 'metas'} a la vez.
+          {activas.length} de {tope} · la banda persigue como máximo {tope} {tope === 1 ? 'meta' : 'metas'} a la vez.
           {editable && !hayHueco && ' Para empezar otra, concluye o abandona una.'}
         </p>
         {activas.length === 0 ? (
           <EmptyState
             icon={<Target size={28} aria-hidden />}
             title="Ninguna meta en marcha"
-            description="Una meta de banda tiene sus hitos y la llevan uno o varios personajes. Al concluirla, la banda gana una mejora de organización."
+            description="Una meta de banda tiene sus hitos y la llevan uno o varios personajes. Mientras sigue activa la banda sufre un perjuicio, y al concluirla descubre su recompensa."
           />
         ) : (
           <div style={{ display: 'grid', gap: 10 }}>
@@ -84,6 +89,8 @@ export function PanelMetas({ banda, catalogo, era, editable, actores, aplicar }:
                 key={m.id}
                 meta={m}
                 mejora={null}
+                oculta={secretos?.recompensasMetas[m.id] ?? null}
+                banda={banda}
                 catalogo={catalogo}
                 editable={editable}
                 onHito={(hitoId, hecho) => ejecutar(marcarHito(m.id, hitoId, hecho))}
@@ -147,6 +154,8 @@ export function PanelMetas({ banda, catalogo, era, editable, actores, aplicar }:
                 key={m.id}
                 meta={m}
                 mejora={banda.mejorasOrganizacion.find((x) => x.metaId === m.id) ?? null}
+                oculta={null}
+                banda={banda}
                 catalogo={catalogo}
                 editable={editable}
                 onBorrar={() => setConfirmar({ tipo: 'borrar', meta: m })}
@@ -176,18 +185,21 @@ export function PanelMetas({ banda, catalogo, era, editable, actores, aplicar }:
         </Disclosure>
       )}
 
-      {editando && (
+      {editando && secretos && (
         <MetaSheet
           key={editando === 'nueva' ? 'nueva' : editando.id}
           meta={editando === 'nueva' ? null : editando}
           banda={banda}
+          secretos={secretos}
+          catalogo={catalogo}
+          era={era}
           actores={actores}
           onClose={() => setEditando(null)}
           aplicar={aplicar}
         />
       )}
-      {concluyendo && (
-        <ConcluirMetaSheet meta={concluyendo} banda={banda} catalogo={catalogo} era={era} onClose={() => setConcluyendo(null)} aplicar={aplicar} />
+      {concluyendo && secretos && (
+        <ConcluirMetaSheet meta={concluyendo} banda={banda} secretos={secretos} catalogo={catalogo} era={era} onClose={() => setConcluyendo(null)} aplicar={aplicar} />
       )}
       <ConfirmDialog
         open={!!confirmar}
@@ -208,10 +220,13 @@ export function PanelMetas({ banda, catalogo, era, editable, actores, aplicar }:
   )
 }
 
-function TarjetaMeta({ meta, mejora, catalogo, editable, onHito, onEditar, onConcluir, onAbandonar, onBorrar }: {
+function TarjetaMeta({ meta, mejora, oculta, banda, catalogo, editable, onHito, onEditar, onConcluir, onAbandonar, onBorrar }: {
   meta: MetaBanda
-  /** The upgrade a concluded goal gave */
+  /** The upgrade a concluded goal gave (goals concluded before the reward was revealed on the goal itself) */
   mejora: MejoraOrganizacion | null
+  /** The hidden reward of an active goal (only the director) */
+  oculta: RecompensaMeta | null
+  banda: BandaEstado
   catalogo: CatalogoBanda
   editable: boolean
   onHito?: (hitoId: string, hecho: boolean) => void
@@ -247,6 +262,23 @@ function TarjetaMeta({ meta, mejora, catalogo, editable, onHito, onEditar, onCon
       </div>
       <p style={textoSuave}>{quien ? <>La lleva <strong style={{ color: c.text }}>{quien}</strong></> : 'Sin asignar a ningún personaje'}</p>
       {meta.descripcion && <p style={{ ...textoSuave, whiteSpace: 'pre-line' }}>{meta.descripcion}</p>}
+      {activa && meta.perjuicio && (
+        <p style={{ ...textoSuave, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: radius.md, background: tone.rubi.bg, border: `1px solid ${tone.rubi.border}`, color: c.text }}>
+          <TriangleAlert size={16} aria-hidden style={{ flexShrink: 0, marginTop: 2, color: tone.rubi.fg }} />
+          <span><strong>Mientras siga activa:</strong> {meta.perjuicio}</span>
+        </p>
+      )}
+      {activa && editable && (
+        <p style={{ ...textoSuave, display: 'flex', gap: 6, alignItems: 'flex-start', color: 'var(--gm)' }}>
+          <Lock size={14} aria-hidden style={{ flexShrink: 0, marginTop: 3 }} />
+          <span>
+            <span className="sr-only">Solo el director: </span>
+            {oculta
+              ? <>Recompensa oculta: <strong>{nombreRecompensa(oculta, banda, catalogo) || 'sin nombre'}</strong>{oculta.detalle ? ` (${oculta.detalle})` : ''}</>
+              : 'Recompensa por decidir.'}
+          </span>
+        </p>
+      )}
 
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4 }} aria-label={`Hitos de «${meta.titulo}»`}>
         {meta.hitos.map((h) => {
@@ -294,13 +326,15 @@ function TarjetaMeta({ meta, mejora, catalogo, editable, onHito, onEditar, onCon
         cumplida ? (
           <div><Button icon={<Trophy size={16} aria-hidden />} onClick={onConcluir}>Concluir</Button></div>
         ) : (
-          <p style={{ ...textoSuave, fontSize: fs.xs }}>Cuando estén todos los hitos, podrás concluirla y elegir la mejora.</p>
+          <p style={{ ...textoSuave, fontSize: fs.xs }}>Cuando estén todos los hitos, podrás concluirla y revelar su recompensa.</p>
         )
       )}
       {!activa && (
         <p style={{ ...textoSuave, fontSize: fs.xs }}>
           {meta.estado === 'concluida' ? 'Concluida' : 'Abandonada'}{meta.cerradaEn ? ` el ${fecha(meta.cerradaEn)}` : ''}
-          {mejora && <> · la banda ganó <strong style={{ color: c.text }}>{nombreMejoraOrganizacion(mejora, catalogo)}</strong>{mejora.detalle ? ` (${mejora.detalle})` : ''}</>}
+          {meta.recompensa
+            ? <> · la banda ganó <strong style={{ color: c.text }}>{meta.recompensa.nombre}</strong>{meta.recompensa.detalle ? ` (${meta.recompensa.detalle})` : ''}</>
+            : mejora && <> · la banda ganó <strong style={{ color: c.text }}>{nombreMejoraOrganizacion(mejora, catalogo)}</strong>{mejora.detalle ? ` (${mejora.detalle})` : ''}</>}
         </p>
       )}
     </Card>

@@ -7,13 +7,13 @@
  * Spec: docs/banda/propuesta.md §4.2. `normalizarBanda` / `normalizarSecretos` accept anything (an empty `{}`, an old or partial document)
  * and return valid documents, so a bad document never breaks the page; the private data of workers saved in the public sheet by the
  * first version move to the private part (`necesitaMigrar`). A document with a higher `version` than `VERSION_BANDA` opens read-only.
- * Version 2 added the crew's goals (`metas`) and organization upgrades (`mejorasOrganizacion`): an app of version 1 would drop them on
- * saving, so it opens a version 2 sheet read-only.
+ * Version 2 added the crew's goals (`metas`) and organization upgrades (`mejorasOrganizacion`); version 3, the goals' harm while active
+ * (`perjuicio`) and revealed reward (`recompensa`). An older app would drop them on saving, so it opens a newer sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 2
+export const VERSION_BANDA = 3
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -226,9 +226,30 @@ export interface HitoMeta {
   en: string | null
 }
 
+export type TipoRecompensa = 'mejora-refugio' | 'mejora-organizacion' | 'otra'
+
+/**
+ * What concluding a goal gives the crew (our rule): a free refuge upgrade, an organization upgrade, or something else told in words (a
+ * worker, a contact…, done by hand on its tab). The director decides it when creating the goal and keeps it hidden in his private part
+ * (`BandaSecretos.recompensasMetas`) until the goal is concluded
+ */
+export interface RecompensaMeta {
+  tipo: TipoRecompensa
+  /** What the players read once it is revealed («Un Escondrijo seguro»); empty = the upgrade's own name */
+  nombre: string
+  detalle: string
+  /** mejora-organizacion: id of the catalog's organization upgrade, or 'propia' (named by `nombre`) */
+  mejora: string | null
+  /** mejora-refugio, or the organization upgrade «Refugio»: where and which refuge upgrade */
+  refugioId: string | null
+  mejoraRefugio: string | null
+  /** The refuge upgrade comes already built (no weeks of work) */
+  yaHecha: boolean
+}
+
 /**
  * A goal of the crew (Manual · Cap. 8 › Metas y recompensas de organización): the director assigns it to one or more characters, it moves
- * about one milestone per session and, when concluded, the crew gets an organization upgrade instead of a personal reward.
+ * about one milestone per session and, when concluded, the crew gets the reward the director decided when creating it.
  * Spec: docs/banda/propuesta-metas.md
  */
 export interface MetaBanda {
@@ -239,6 +260,10 @@ export interface MetaBanda {
   /** Characters who carry it (a copy of the name: a player only reads their own character) */
   asignadaA: { characterId: number; nombre: string }[]
   estado: EstadoMeta
+  /** What the crew suffers while the goal is active (everyone sees it) */
+  perjuicio: string
+  /** The reward, revealed when the goal was concluded; null while it is not (or in goals concluded before version 3: see mejorasOrganizacion) */
+  recompensa: { nombre: string; detalle: string } | null
   /** ISO dates */
   creadaEn: string
   cerradaEn: string | null
@@ -281,7 +306,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 2
+  version: 3
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -378,6 +403,8 @@ export interface BandaSecretos {
   cartel: Record<string, AvisoPrivado>
   /** Notices the director has not published yet */
   borradores: Aviso[]
+  /** Goal id → the reward it will give, hidden from the players until the goal is concluded */
+  recompensasMetas: Record<string, RecompensaMeta>
 }
 
 /** Whether the stored sheet exists: version 0 on the server = never saved */
@@ -404,6 +431,7 @@ const TIPOS_MOVIMIENTO = [
   'cartel', 'meta', 'nota',
 ] as const
 const ESTADOS_META = ['activa', 'concluida', 'abandonada'] as const
+const TIPOS_RECOMPENSA = ['mejora-refugio', 'mejora-organizacion', 'otra'] as const
 const TIPOS_AVISO = ['encargo', 'rumor', 'amenaza'] as const
 const ESTADOS_AVISO = ['publicado', 'aceptado', 'cumplido', 'fallido', 'rechazado', 'caducado', 'descartado'] as const
 const VERDADES = ['cierto', 'falso', 'a-medias'] as const
@@ -558,8 +586,25 @@ export function normalizarMeta(v: unknown): MetaBanda {
     asignadaA: arr(r.asignadaA).map(obj).filter((p) => typeof p.characterId === 'number')
       .map((p) => ({ characterId: p.characterId as number, nombre: str(p.nombre) })),
     estado,
+    perjuicio: str(r.perjuicio),
+    recompensa: estado === 'concluida' && typeof obj(r.recompensa).nombre === 'string'
+      ? { nombre: str(obj(r.recompensa).nombre), detalle: str(obj(r.recompensa).detalle) }
+      : null,
     creadaEn: str(r.creadaEn, new Date(0).toISOString()),
     cerradaEn: estado === 'activa' ? null : strONull(r.cerradaEn),
+  }
+}
+
+export function normalizarRecompensa(v: unknown): RecompensaMeta {
+  const r = obj(v)
+  return {
+    tipo: uno(r.tipo, TIPOS_RECOMPENSA, 'otra'),
+    nombre: str(r.nombre),
+    detalle: str(r.detalle),
+    mejora: strONull(r.mejora),
+    refugioId: strONull(r.refugioId),
+    mejoraRefugio: strONull(r.mejoraRefugio),
+    yaHecha: r.yaHecha === true,
   }
 }
 
@@ -753,6 +798,8 @@ export function normalizarSecretos(raw: unknown, rawEstado?: unknown): BandaSecr
   for (const [k, v] of Object.entries(obj(r.trabajadores))) trabajadores[k] = normalizarPrivado(v)
   const cartel: Record<string, AvisoPrivado> = {}
   for (const [k, v] of Object.entries(obj(r.cartel))) cartel[k] = normalizarAvisoPrivado(v)
+  const recompensasMetas: Record<string, RecompensaMeta> = {}
+  for (const [k, v] of Object.entries(obj(r.recompensasMetas))) recompensasMetas[k] = normalizarRecompensa(v)
   // The first version kept the deadline in the public notice: it moves here (the director's next save takes it out of the public one)
   for (const a of arr(viejo.cartel).map(obj)) {
     const id = str(a.id)
@@ -779,6 +826,7 @@ export function normalizarSecretos(raw: unknown, rawEstado?: unknown): BandaSecr
     cartel,
     // A draft has no public state yet: it is always saved as 'publicado' (what it becomes when published)
     borradores: arr(r.borradores).map(normalizarAviso).map((a) => ({ ...a, estado: 'publicado' as const })),
+    recompensasMetas,
   }
 }
 
@@ -814,7 +862,7 @@ export const necesitaMigrar = (raw: unknown): boolean =>
 /** An empty private part, for whoever cannot read the real one (a player) */
 export const secretosVacios = (): BandaSecretos => ({
   version: 1, notas: '', secretos: {}, trabajadores: {}, semanasSinSuceso: 0, sucesos: [], reputacion: {}, faccionesPropias: [], visibilidad: {}, registro: [],
-  cartel: {}, borradores: [],
+  cartel: {}, borradores: [], recompensasMetas: {},
 })
 
 /** Version of the stored document: a newer app saved it, so this one must not overwrite it */

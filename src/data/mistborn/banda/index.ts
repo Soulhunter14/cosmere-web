@@ -90,11 +90,12 @@ export const CATALOGO_BANDA_MISTBORN: CatalogoBanda = {
   },
 
   // Cap. 8, «Metas y recompensas de organización» and «Mejoras de organización» (L.297-298 / PDF 303-304): the «Metas» tab
+  metasMaximas: 3,
   reglasMetas: [
     {
       titulo: 'Metas de banda', origen: 'oficial', cita: `${ORGANIZACIONES} › Metas y recompensas de organización`,
       texto: 'Una organización crece a base de metas que sus líderes reparten entre los miembros. Quien la lidera escoge qué meta se persigue y se la encarga a un personaje, que la suma a sus propias metas; si la DJ está de acuerdo, puede encargársela a varios para que trabajen juntos. Cuántas metas de organización pueden ir en marcha a la vez lo marca la escala: tantas como su valor. Igual que las personales, lo normal es que den un paso (un hito) cada sesión; la DJ acelera o frena ese ritmo según pida la historia. Al concluirla, el premio no es para quien la llevaba: es la organización la que gana una mejora.',
-      casero: 'La banda la lideran los PJ y deciden qué metas persigue, pero en la app es el director quien las crea, las asigna, marca los hitos y las concluye. Cada meta tiene sus propios hitos con nombre (tres, salvo que se diga otra cosa), que se cumplen en cualquier orden.',
+      casero: 'Hasta 3 metas a la vez, sea cual sea la escala. La banda la lideran los PJ y deciden qué metas persigue, pero en la app es el director quien las crea, las asigna, marca los hitos y las concluye. Cada meta tiene sus propios hitos con nombre (tres, salvo que se diga otra cosa), que se cumplen en cualquier orden. Al crearla, el director decide en secreto su recompensa: una mejora de organización, una mejora de refugio gratis u otra cosa (un trabajador, un contacto…), que solo se descubre al concluirla. Mientras la meta sigue activa, la banda sufre el perjuicio que la acompaña.',
     },
     {
       titulo: 'Mejoras de organización', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,

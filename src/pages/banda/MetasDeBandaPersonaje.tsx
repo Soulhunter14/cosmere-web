@@ -6,10 +6,10 @@
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, Check, Users } from 'lucide-react'
+import { ArrowRight, Check, TriangleAlert, Users } from 'lucide-react'
 import { crewApi } from '../../api/crew'
 import { Badge, Card, SectionTitle } from '../../components/ui'
-import { c, eyebrow, font, fs } from '../../theme'
+import { c, eyebrow, font, fs, radius, tone } from '../../theme'
 import { metaCumplida, normalizarBanda } from './estado'
 import { nombresAsignados } from './operaciones'
 import { claveBanda } from './useBanda'
@@ -64,6 +64,12 @@ export default function MetasDeBandaPersonaje({ campaignId, characterId }: { cam
                   </li>
                 ))}
               </ul>
+              {m.perjuicio && (
+                <p style={{ fontSize: fs.sm, lineHeight: 1.5, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: radius.md, background: tone.rubi.bg, border: `1px solid ${tone.rubi.border}`, color: c.text }}>
+                  <TriangleAlert size={16} aria-hidden style={{ flexShrink: 0, marginTop: 2, color: tone.rubi.fg }} />
+                  <span><strong>Mientras siga activa:</strong> {m.perjuicio}</span>
+                </p>
+              )}
               <Link
                 to={`/campaigns/${campaignId}/banda`}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: fs.sm, fontWeight: 600, color: c.brand, minHeight: 44 }}

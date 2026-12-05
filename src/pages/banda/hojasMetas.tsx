@@ -1,17 +1,17 @@
 /**
- * Sheets of the crew's goals (director): create or edit a goal with its named milestones and who carries it, and conclude it by picking the
- * organization upgrade the crew gets («Refugio» puts a free upgrade in one of its refuges). Spec: docs/banda/propuesta-metas.md
+ * Sheets of the crew's goals (director): create or edit a goal with its named milestones, who carries it, the harm the crew suffers while
+ * it is active and its hidden reward; and conclude it, which reveals the reward (the director may still change it then).
+ * Spec: docs/banda/propuesta-metas.md
  */
 import { useState } from 'react'
-import { Plus, X } from 'lucide-react'
-import { Badge, Button, ErrorMessage, Field, IconButton, Input, Select, Sheet, Switch, Textarea } from '../../components/ui'
-import { isAvailable } from '../../worlds'
+import { Lock, Plus, X } from 'lucide-react'
+import { Badge, Button, ErrorMessage, Field, IconButton, Input, Segmented, Select, Sheet, Switch, Textarea } from '../../components/ui'
 import type { CatalogoBanda } from '../../lib/banda/tipos'
 import type { Era } from '../../types'
 import { c, fs, radius, tone } from '../../theme'
-import { nuevoId, type Actor, type BandaEstado, type MetaBanda } from './estado'
+import { nuevoId, type Actor, type BandaEstado, type BandaSecretos, type MetaBanda, type RecompensaMeta, type TipoRecompensa } from './estado'
 import {
-  capacidadUsada, concluirMeta, guardarMeta, motivoMejoraNoDisponible, type DatosConclusion, type OpBanda,
+  capacidadUsada, concluirMeta, guardarMeta, mejorasPosiblesEn, motivoMejoraNoDisponible, nombreRecompensa, topeMetas, type OpBanda,
 } from './operaciones'
 import { textoSuave, useEjecutar } from './etiquetas'
 import { TextoRegla } from './piezas'
@@ -20,10 +20,37 @@ import { TextoRegla } from './piezas'
 const HITOS_INICIALES = 3
 const MAX_HITOS = 6
 
-export function MetaSheet({ meta, banda, actores, onClose, aplicar }: {
+/** «Por decidir» in the creation sheet: no hidden reward yet */
+type TipoElegido = TipoRecompensa | 'ninguna'
+
+const TIPOS: { value: TipoElegido; label: string }[] = [
+  { value: 'mejora-refugio', label: 'Mejora de refugio' },
+  { value: 'mejora-organizacion', label: 'De organización' },
+  { value: 'otra', label: 'Otra' },
+]
+
+/** A reward to start from: the main refuge with its first possible upgrade, or the first organization upgrade still available */
+function recompensaInicial(tipo: TipoRecompensa, banda: BandaEstado, catalogo: CatalogoBanda, era: Era | null): RecompensaMeta {
+  const refugio = banda.refugios.find((r) => r.principal && r.estado !== 'perdido') ?? banda.refugios.find((r) => r.estado !== 'perdido')
+  const mejoraRefugio = mejorasPosiblesEn(refugio, catalogo, era)[0]?.id ?? null
+  const mejora = catalogo.mejorasOrganizacion.find((d) => !motivoMejoraNoDisponible(banda, d, catalogo))?.id ?? 'propia'
+  return { tipo, nombre: '', detalle: '', mejora, refugioId: refugio?.id ?? null, mejoraRefugio, yaHecha: false }
+}
+
+/** Another type of reward, keeping what was chosen and filling the refuge when there is none yet */
+function cambiarTipo(r: RecompensaMeta | null, tipo: TipoRecompensa, banda: BandaEstado, catalogo: CatalogoBanda, era: Era | null): RecompensaMeta {
+  const inicial = recompensaInicial(tipo, banda, catalogo, era)
+  if (!r) return inicial
+  return { ...r, tipo, refugioId: r.refugioId ?? inicial.refugioId, mejoraRefugio: r.mejoraRefugio ?? inicial.mejoraRefugio, mejora: r.mejora ?? inicial.mejora }
+}
+
+export function MetaSheet({ meta, banda, secretos, catalogo, era, actores, onClose, aplicar }: {
   /** null: a new goal */
   meta: MetaBanda | null
   banda: BandaEstado
+  secretos: BandaSecretos
+  catalogo: CatalogoBanda
+  era: Era | null
   /** Who can carry it: the living characters */
   actores: Actor[]
   onClose: () => void
@@ -31,11 +58,14 @@ export function MetaSheet({ meta, banda, actores, onClose, aplicar }: {
 }) {
   const [titulo, setTitulo] = useState(meta?.titulo ?? '')
   const [descripcion, setDescripcion] = useState(meta?.descripcion ?? '')
+  const [perjuicio, setPerjuicio] = useState(meta?.perjuicio ?? '')
   // Every milestone gets its id now, so editing one keeps whether it was met
   const [hitos, setHitos] = useState(() => meta
     ? meta.hitos.map((h) => ({ id: h.id, texto: h.texto, hecho: h.hecho }))
     : Array.from({ length: HITOS_INICIALES }, () => ({ id: nuevoId(), texto: '', hecho: false })))
   const [asignadaA, setAsignadaA] = useState(meta?.asignadaA ?? [])
+  const guardada = meta ? secretos.recompensasMetas[meta.id] : undefined
+  const [recompensa, setRecompensa] = useState<RecompensaMeta | null>(guardada ?? (meta ? null : recompensaInicial('mejora-refugio', banda, catalogo, era)))
   const { error, ejecutar } = useEjecutar(aplicar)
 
   const pjs = actores.filter((a): a is Extract<Actor, { tipo: 'pj' }> => a.tipo === 'pj')
@@ -48,16 +78,16 @@ export function MetaSheet({ meta, banda, actores, onClose, aplicar }: {
   const alternar = (p: { characterId: number; nombre: string }) =>
     setAsignadaA((lista) => (lista.some((x) => x.characterId === p.characterId) ? lista.filter((x) => x.characterId !== p.characterId) : [...lista, p]))
 
-  const tope = banda.escala
+  const tope = topeMetas(banda, catalogo)
   const activas = banda.metas.filter((m) => m.estado === 'activa').length
-  const guardar = () => ejecutar(guardarMeta({ id: meta?.id, titulo, descripcion, hitos, asignadaA }), onClose)
+  const guardar = () => ejecutar(guardarMeta({ id: meta?.id, titulo, descripcion, hitos, asignadaA, perjuicio, recompensa }), onClose)
 
   return (
     <Sheet
       open
       onClose={onClose}
       title={meta ? `Editar «${meta.titulo}»` : 'Nueva meta de banda'}
-      description={meta ? undefined : `Metas activas: ${activas} de ${tope} (escala ${banda.escala}).`}
+      description={meta ? undefined : `Metas activas: ${activas} de ${tope}.`}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, width: '100%' }}>
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
@@ -73,8 +103,8 @@ export function MetaSheet({ meta, banda, actores, onClose, aplicar }: {
           <Textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} maxLength={400} />
         </Field>
 
-        <fieldset style={{ border: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-          <legend style={{ fontSize: fs.sm, fontWeight: 650, color: c.text, marginBottom: 6 }}>Hitos</legend>
+        <fieldset style={grupo}>
+          <legend style={leyenda}>Hitos</legend>
           <p style={{ ...textoSuave, fontSize: fs.xs, marginTop: -4 }}>Se cumplen en cualquier orden. Los vacíos no se guardan.</p>
           {hitos.map((h, i) => (
             <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -101,8 +131,25 @@ export function MetaSheet({ meta, banda, actores, onClose, aplicar }: {
           )}
         </fieldset>
 
-        <fieldset style={{ border: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-          <legend style={{ fontSize: fs.sm, fontWeight: 650, color: c.text, marginBottom: 6 }}>Quién la lleva</legend>
+        <Field label="Perjuicio mientras siga activa" hint="Opcional; lo ven los jugadores.">
+          <Textarea value={perjuicio} onChange={(e) => setPerjuicio(e.target.value)} rows={2} maxLength={300} placeholder="La barcaza hace agua: dormir a bordo no es un descanso tranquilo." />
+        </Field>
+
+        <fieldset style={grupo}>
+          <legend style={{ ...leyenda, display: 'flex', alignItems: 'center', gap: 6 }}><Lock size={14} aria-hidden /> Recompensa (oculta)</legend>
+          <p style={{ ...textoSuave, fontSize: fs.xs, marginTop: -4 }}>Solo la ves tú. Los jugadores la descubren al concluir la meta.</p>
+          <Segmented<TipoElegido>
+            size="sm"
+            ariaLabel="Tipo de recompensa"
+            value={recompensa?.tipo ?? 'ninguna'}
+            onChange={(t) => setRecompensa(t === 'ninguna' ? null : cambiarTipo(recompensa, t, banda, catalogo, era))}
+            options={[...TIPOS, { value: 'ninguna', label: 'Por decidir' }]}
+          />
+          {recompensa && <CamposRecompensa valor={recompensa} onChange={setRecompensa} banda={banda} catalogo={catalogo} era={era} />}
+        </fieldset>
+
+        <fieldset style={grupo}>
+          <legend style={leyenda}>Quién la lleva</legend>
           {candidatos.length === 0 ? (
             <p style={textoSuave}>Aún no hay personajes en la campaña.</p>
           ) : candidatos.map((p) => (
@@ -118,139 +165,157 @@ export function MetaSheet({ meta, banda, actores, onClose, aplicar }: {
   )
 }
 
-const EJEMPLOS = ['Conseguir madera para reparar los daños', 'Encontrar un carpintero', 'Una licencia para navegar por el río']
+const grupo = { border: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 } as const
+const leyenda = { fontSize: fs.sm, fontWeight: 650, color: c.text, marginBottom: 6 } as const
 
-export function ConcluirMetaSheet({ meta, banda, catalogo, era, onClose, aplicar }: {
+const EJEMPLOS = ['Conseguir materiales', 'Reparar la barcaza', 'Una licencia para navegar por el río']
+
+/** The fields of a reward of a given type: the refuge and its upgrade, the organization upgrade, or the words; plus its name and detail */
+function CamposRecompensa({ valor, onChange, banda, catalogo, era }: {
+  valor: RecompensaMeta
+  onChange: (r: RecompensaMeta) => void
+  banda: BandaEstado
+  catalogo: CatalogoBanda
+  era: Era | null
+}) {
+  const set = (cambio: Partial<RecompensaMeta>) => onChange({ ...valor, ...cambio })
+  const refugios = banda.refugios.filter((r) => r.estado !== 'perdido')
+  const def = valor.tipo === 'mejora-organizacion' ? catalogo.mejorasOrganizacion.find((d) => d.id === valor.mejora) : undefined
+  const conRefugio = valor.tipo === 'mejora-refugio' || def?.aplicacion === 'refugio'
+  const refugio = refugios.find((r) => r.id === valor.refugioId)
+  const posibles = mejorasPosiblesEn(refugio, catalogo, era)
+  const defRefugio = catalogo.mejorasRefugio.find((d) => d.id === valor.mejoraRefugio)
+  const capacidad = refugio ? (catalogo.tiposRefugio.find((t) => t.id === refugio.tipo)?.capacidad ?? 0) : 0
+  const nombrePropio = valor.tipo === 'otra' || (valor.tipo === 'mejora-organizacion' && valor.mejora === 'propia')
+  const porDefecto = nombreRecompensa({ ...valor, nombre: '' }, banda, catalogo)
+
+  const elegirRefugio = (id: string) => {
+    const r = refugios.find((x) => x.id === id)
+    const lista = mejorasPosiblesEn(r, catalogo, era)
+    set({ refugioId: r ? r.id : null, mejoraRefugio: lista.some((d) => d.id === valor.mejoraRefugio) ? valor.mejoraRefugio : (lista[0]?.id ?? null) })
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 12 }}>
+      {valor.tipo === 'mejora-organizacion' && (
+        <>
+          <Field label="Mejora de organización">
+            <Select value={valor.mejora ?? ''} onChange={(e) => set({ mejora: e.target.value })}>
+              {catalogo.mejorasOrganizacion.map((d) => {
+                const motivo = motivoMejoraNoDisponible(banda, d, catalogo)
+                return <option key={d.id} value={d.id} disabled={!!motivo}>{d.nombre}{motivo ? ` (${motivo.replace(/\.$/, '')})` : ''}</option>
+              })}
+              <option value="propia">Una mejora única (pactada con la mesa)</option>
+            </Select>
+          </Field>
+          {def && (
+            <div style={{ padding: 12, borderRadius: radius.md, background: c.s2, border: `1px solid ${c.border}`, display: 'grid', gap: 8 }}>
+              <TextoRegla texto={def.efecto} casero={def.casero} origen={def.origen} cita={def.cita} era={era} />
+              {def.vecesMax && def.vecesMax > 1 && (
+                <div><Badge tone="cuarzo">Elegida {banda.mejorasOrganizacion.filter((m) => m.mejora === def.id).length} de {def.vecesMax} veces</Badge></div>
+              )}
+              {def.aplicacion === 'escala' && <p style={{ ...textoSuave, color: c.text }}>Sube la escala en 1 (ahora {banda.escala}).</p>}
+            </div>
+          )}
+        </>
+      )}
+
+      {conRefugio && (
+        refugios.length === 0 ? (
+          <p style={{ ...textoSuave, color: tone.topacio.fg }}>
+            {valor.tipo === 'mejora-refugio' ? 'La banda aún no tiene refugio: créalo en la pestaña Refugio.' : 'Sin refugio: al concluir, crea el refugio nuevo en la pestaña Refugio.'}
+          </p>
+        ) : (
+          <>
+            <Field label="Refugio">
+              <Select value={valor.refugioId ?? 'nuevo'} onChange={(e) => elegirRefugio(e.target.value)}>
+                {refugios.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+                {valor.tipo === 'mejora-organizacion' && <option value="nuevo">Un refugio nuevo (se crea después)</option>}
+              </Select>
+            </Field>
+            {refugio && (posibles.length === 0 ? (
+              <p style={{ ...textoSuave, color: tone.topacio.fg }}>{refugio.nombre} no admite más mejoras del catálogo.</p>
+            ) : (
+              <>
+                <Field label="Mejora del refugio" hint={`Gratis. ${refugio.nombre}: ${capacidadUsada(refugio)}/${capacidad} mejoras ahora.`}>
+                  <Select value={valor.mejoraRefugio ?? ''} onChange={(e) => set({ mejoraRefugio: e.target.value })}>
+                    {!posibles.some((d) => d.id === valor.mejoraRefugio) && <option value={valor.mejoraRefugio ?? ''}>Elige…</option>}
+                    {posibles.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
+                  </Select>
+                </Field>
+                {defRefugio && <TextoRegla texto={defRefugio.efecto} casero={defRefugio.casero} origen={defRefugio.origen} cita={defRefugio.cita} era={era} />}
+                {defRefugio && defRefugio.semanas > 0 && (
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <span style={{ fontSize: fs.base, color: c.text }}>Llega ya construida (sin sus {defRefugio.semanas} {defRefugio.semanas === 1 ? 'semana' : 'semanas'} de obra)</span>
+                    <Switch checked={valor.yaHecha} onChange={(yaHecha) => set({ yaHecha })} label="Llega ya construida" />
+                  </label>
+                )}
+              </>
+            ))}
+          </>
+        )
+      )}
+
+      {valor.tipo === 'otra' && (
+        <p style={{ ...textoSuave, fontSize: fs.xs }}>Solo se cuenta: si es un trabajador o un contacto, añádelo después en su pestaña.</p>
+      )}
+
+      <Field
+        label={nombrePropio ? 'Recompensa' : 'Nombre que verán los jugadores'}
+        hint={nombrePropio ? undefined : `Opcional; si lo dejas vacío, «${porDefecto || 'el de la mejora'}».`}
+      >
+        <Input
+          value={valor.nombre}
+          onChange={(e) => set({ nombre: e.target.value })}
+          placeholder={nombrePropio ? (valor.tipo === 'otra' ? 'Hesta entra en la banda como carpintera' : 'Amigos en el puerto') : 'Un Escondrijo seguro'}
+          maxLength={100}
+        />
+      </Field>
+      <Field label="Detalle" hint="Opcional; también se revela al concluir.">
+        <Input value={valor.detalle} onChange={(e) => set({ detalle: e.target.value })} maxLength={160} />
+      </Field>
+    </div>
+  )
+}
+
+export function ConcluirMetaSheet({ meta, banda, secretos, catalogo, era, onClose, aplicar }: {
   meta: MetaBanda
   banda: BandaEstado
+  secretos: BandaSecretos
   catalogo: CatalogoBanda
   era: Era | null
   onClose: () => void
   aplicar: (op: OpBanda) => void
 }) {
-  const disponibles = catalogo.mejorasOrganizacion.filter((d) => !motivoMejoraNoDisponible(banda, d, catalogo))
-  const [mejora, setMejora] = useState(disponibles[0]?.id ?? 'propia')
-  const [nombre, setNombre] = useState('')
-  const [detalle, setDetalle] = useState('')
-  // «Refugio»: an upgrade in a refuge the crew has, or a new refuge (created afterwards)
-  const refugios = banda.refugios.filter((r) => r.estado !== 'perdido')
-  const [destino, setDestino] = useState<string>(refugios.find((r) => r.principal)?.id ?? refugios[0]?.id ?? 'nuevo')
-  const [mejoraRefugio, setMejoraRefugio] = useState('')
-  const [yaHecha, setYaHecha] = useState(false)
+  const prevista = secretos.recompensasMetas[meta.id]
+  const [recompensa, setRecompensa] = useState<RecompensaMeta>(prevista ?? recompensaInicial('mejora-organizacion', banda, catalogo, era))
   const { error, ejecutar } = useEjecutar(aplicar)
-
-  const def = catalogo.mejorasOrganizacion.find((d) => d.id === mejora)
-  const refugio = refugios.find((r) => r.id === destino)
-  const capacidad = refugio ? (catalogo.tiposRefugio.find((t) => t.id === refugio.tipo)?.capacidad ?? 0) : 0
-  // The refuge upgrades it can still get: the same rule as building one (Movilidad comes with the vehicle)
-  const mejorasPosibles = refugio
-    ? catalogo.mejorasRefugio.filter((d) => {
-      if (!isAvailable(d, era) || d.coste.length === 0) return false
-      const hecha = refugio.mejoras.find((m) => m.mejora === d.id)
-      return !hecha || (hecha.estado !== 'en-obra' && hecha.nivel < d.coste.length)
-    })
-    : []
-  const mejoraRefugioElegida = mejorasPosibles.some((d) => d.id === mejoraRefugio) ? mejoraRefugio : (mejorasPosibles[0]?.id ?? '')
-  const defRefugio = catalogo.mejorasRefugio.find((d) => d.id === mejoraRefugioElegida)
-  const enRefugio = def?.aplicacion === 'refugio' && !!refugio && !!mejoraRefugioElegida
-
-  const concluir = () => {
-    const datos: DatosConclusion = {
-      mejora, detalle, ...(mejora === 'propia' ? { nombre } : {}),
-      ...(enRefugio && refugio ? { refugio: { refugioId: refugio.id, mejoraRefugio: mejoraRefugioElegida, yaHecha } } : {}),
-    }
-    ejecutar(concluirMeta(meta.id, datos), onClose)
-  }
+  const nombre = nombreRecompensa(recompensa, banda, catalogo)
 
   return (
     <Sheet
       open
       onClose={onClose}
       title={`Concluir «${meta.titulo}»`}
-      description="La recompensa no es para quien la llevaba: la banda gana una mejora de organización."
+      description={prevista
+        ? `Se revela la recompensa prevista${nombreRecompensa(prevista, banda, catalogo) ? `: «${nombreRecompensa(prevista, banda, catalogo)}»` : ''}. Aún puedes cambiarla.`
+        : 'Esta meta no tenía recompensa prevista: elígela ahora.'}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, width: '100%' }}>
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-          <Button onClick={concluir} disabled={mejora === 'propia' && !nombre.trim()}>Concluir la meta</Button>
+          <Button onClick={() => ejecutar(concluirMeta(meta.id, recompensa), onClose)} disabled={!nombre}>Concluir y revelar</Button>
         </div>
       }
     >
       <div style={{ display: 'grid', gap: 14 }}>
-        <Field label="Mejora de organización">
-          <Select value={mejora} onChange={(e) => setMejora(e.target.value)}>
-            {catalogo.mejorasOrganizacion.map((d) => {
-              const motivo = motivoMejoraNoDisponible(banda, d, catalogo)
-              return <option key={d.id} value={d.id} disabled={!!motivo}>{d.nombre}{motivo ? ` (${motivo.replace(/\.$/, '')})` : ''}</option>
-            })}
-            <option value="propia">Una mejora única (pactada con la mesa)</option>
-          </Select>
-        </Field>
-
-        {def && (
-          <div style={{ padding: 12, borderRadius: radius.md, background: c.s2, border: `1px solid ${c.border}`, display: 'grid', gap: 8 }}>
-            <TextoRegla texto={def.descripcion} origen={def.origen} era={era} conFuente={false} />
-            <TextoRegla texto={def.efecto} casero={def.casero} origen={def.origen} cita={def.cita} era={era} />
-            {def.vecesMax && def.vecesMax > 1 && (
-              <div><Badge tone="cuarzo">Elegida {banda.mejorasOrganizacion.filter((m) => m.mejora === def.id).length} de {def.vecesMax} veces</Badge></div>
-            )}
-            {def.aplicacion === 'escala' && (
-              <p style={{ ...textoSuave, color: c.text }}>La escala pasará de {banda.escala} a {Math.min(catalogo.escalaMaxima, banda.escala + 1)}.</p>
-            )}
-          </div>
-        )}
-
-        {mejora === 'propia' && (
-          <Field label="Nombre de la mejora">
-            <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Amigos en el puerto" maxLength={60} />
-          </Field>
-        )}
-
-        {def?.aplicacion === 'refugio' && (
-          <>
-            <Field label="¿Dónde?">
-              <Select value={destino} onChange={(e) => setDestino(e.target.value)}>
-                {refugios.map((r) => <option key={r.id} value={r.id}>Una mejora en {r.nombre}</option>)}
-                <option value="nuevo">Un refugio nuevo</option>
-              </Select>
-            </Field>
-            {refugio ? (
-              mejorasPosibles.length === 0 ? (
-                <p style={{ ...textoSuave, color: tone.topacio.fg }}>{refugio.nombre} no admite más mejoras del catálogo.</p>
-              ) : (
-                <>
-                  <Field label="Mejora del refugio" hint={`Gratis. ${refugio.nombre}: ${capacidadUsada(refugio)}/${capacidad} mejoras.`}>
-                    <Select value={mejoraRefugioElegida} onChange={(e) => setMejoraRefugio(e.target.value)}>
-                      {mejorasPosibles.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
-                    </Select>
-                  </Field>
-                  {defRefugio && (
-                    <TextoRegla texto={defRefugio.efecto} casero={defRefugio.casero} origen={defRefugio.origen} cita={defRefugio.cita} era={era} />
-                  )}
-                  {defRefugio && defRefugio.semanas > 0 && (
-                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                      <span style={{ fontSize: fs.base, color: c.text }}>Ya está construida (sin sus {defRefugio.semanas} {defRefugio.semanas === 1 ? 'semana' : 'semanas'} de obra)</span>
-                      <Switch checked={yaHecha} onChange={setYaHecha} label="Ya está construida" />
-                    </label>
-                  )}
-                </>
-              )
-            ) : (
-              <p style={textoSuave}>Al concluir, crea el refugio nuevo en la pestaña Refugio.</p>
-            )}
-          </>
-        )}
-
-        <Field
-          label="Detalle"
-          hint={enRefugio ? 'Opcional; si lo dejas vacío, dirá qué mejora y en qué refugio.' : 'Opcional; qué consigue exactamente la banda.'}
-        >
-          <Input
-            value={detalle}
-            onChange={(e) => setDetalle(e.target.value)}
-            placeholder={def?.id === 'red-de-transporte' ? 'Barqueros de confianza entre Urteau y Luthadel' : def?.id === 'equipo-avanzado' ? 'Tres viales de duraluminio' : ''}
-            maxLength={160}
-          />
-        </Field>
+        <Segmented<TipoRecompensa>
+          size="sm"
+          ariaLabel="Tipo de recompensa"
+          value={recompensa.tipo}
+          onChange={(t) => setRecompensa(cambiarTipo(recompensa, t, banda, catalogo, era))}
+          options={TIPOS.filter((t): t is { value: TipoRecompensa; label: string } => t.value !== 'ninguna')}
+        />
+        <CamposRecompensa valor={recompensa} onChange={setRecompensa} banda={banda} catalogo={catalogo} era={era} />
         {error && <ErrorMessage message={error} />}
       </div>
     </Sheet>

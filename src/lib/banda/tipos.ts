@@ -243,6 +243,8 @@ export interface CatalogoBanda {
   patrocinador: Definicion
   /** The rules of the crew's goals and organization upgrades, shown on the «Metas» tab */
   reglasMetas: Definicion[]
+  /** Active goals at once, whatever the scale (our rule); absent = as many as the scale (the book) */
+  metasMaximas?: number
   /** What the crew can get by concluding a goal */
   mejorasOrganizacion: MejoraOrganizacionDef[]
   tiposOrganizacion: TipoOrganizacionDef[]

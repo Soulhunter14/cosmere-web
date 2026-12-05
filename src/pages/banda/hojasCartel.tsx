@@ -3,9 +3,12 @@
  * Spec: docs/banda/propuesta-cartel-misiones.md §5.4.
  */
 import { useState } from 'react'
+import { Lock } from 'lucide-react'
 import { Button, ErrorMessage, Field, Input, Segmented, Select, Sheet, Switch, Textarea } from '../../components/ui'
 import { c, fs } from '../../theme'
-import { nuevoId, type Aviso, type AvisoPrivado, type BandaCalendario, type Contacto, type TipoAviso, type VerdadRumor } from './estado'
+import { nuevoId, type Aviso, type AvisoPrivado, type BandaCalendario, type Contacto, type MetaBanda, type TipoAviso, type VerdadRumor } from './estado'
+import { useMisionesPantalla } from './hojasCalendario'
+import { enlaceDeValor, hitosElegibles, valorHito } from './misiones'
 import { cuando, nombreDia } from './calendario'
 import {
   anadirPista, cerrarAviso, editarAviso, guardarBorrador, publicarAviso, type DatosAviso, type DatosPrivadosAviso, type OpBanda,
@@ -22,7 +25,7 @@ const textoImporte = (v: number | null) => (v === null ? '' : String(v).replace(
  * Writes a notice. A new one or a draft can be saved as a draft or published; a published one (or in progress) is only corrected.
  * `aviso` null = new
  */
-export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, onClose, aplicar }: {
+export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, metas, campaignId, tituloInicial = '', onClose, aplicar }: {
   aviso: Aviso | null
   privado: AvisoPrivado | null
   /** It is already on the board (it is corrected, not published again) */
@@ -30,12 +33,22 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, o
   contactos: Contacto[]
   /** The crew's calendar: the deadline is one of its days */
   calendario: BandaCalendario
+  /** The crew's goals: the notice may serve one of their milestones */
+  metas: MetaBanda[]
+  /** For the missions of the GM screen the notice may belong to */
+  campaignId: number
+  /** Title a new notice starts with (the GM screen prepares one for a mission) */
+  tituloInicial?: string
   onClose: () => void
   aplicar: (op: OpBanda) => void
 }) {
   const [id] = useState(() => aviso?.id ?? nuevoId())
+  const [hito, setHito] = useState(valorHito(aviso?.hito ?? null))
+  const [mision, setMision] = useState(privado?.mision ?? '')
+  const misiones = useMisionesPantalla(campaignId)
+  const gruposHito = hitosElegibles(metas, aviso?.hito ?? null)
   const [tipo, setTipo] = useState<TipoAviso>(aviso?.tipo ?? 'encargo')
-  const [titulo, setTitulo] = useState(aviso?.titulo ?? '')
+  const [titulo, setTitulo] = useState(aviso?.titulo ?? tituloInicial)
   const [texto, setTexto] = useState(aviso?.texto ?? '')
   const [origenContacto, setOrigenContacto] = useState<string | null>(aviso?.origenContacto ?? null)
   const [origenTexto, setOrigenTexto] = useState(aviso?.origenTexto ?? '')
@@ -55,10 +68,10 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, o
     const dia = plazo.trim() ? Number(plazo) : null
     return {
       tipo, titulo, texto, origenContacto, origenTexto, lugar, recompensa, pago: Number.isNaN(importe) ? null : importe, obligatorio,
-      diaLimite: dia === null || Number.isNaN(dia) ? null : dia, plazoVisible,
+      diaLimite: dia === null || Number.isNaN(dia) ? null : dia, plazoVisible, hito: enlaceDeValor(hito),
     }
   }
-  const priv = (): DatosPrivadosAviso => ({ verdad, notas, siCaduca })
+  const priv = (): DatosPrivadosAviso => ({ verdad, notas, siCaduca, mision })
 
   const guardar = () => ejecutar(publicado ? editarAviso(id, datos(), priv()) : guardarBorrador(datos(), priv(), id), onClose)
   const publicar = () => ejecutar((doc, ctx) => publicarAviso(id)(guardarBorrador(datos(), priv(), id)(doc, ctx), ctx), onClose)
@@ -127,6 +140,18 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, o
           </span>
           <Switch checked={obligatorio} onChange={() => setObligatorio((v) => !v)} label="Aviso obligatorio" />
         </label>
+        {gruposHito.length > 0 && (
+          <Field label="Hito de una meta" hint="El hito al que sirve este aviso. Lo ven los jugadores.">
+            <Select value={hito} onChange={(e) => setHito(e.target.value)}>
+              <option value="">Ninguno</option>
+              {gruposHito.map((g) => (
+                <optgroup key={g.meta.id} label={g.meta.titulo}>
+                  {g.hitos.map((h) => <option key={h.id} value={valorHito({ metaId: g.meta.id, hitoId: h.id })}>{h.texto || 'Hito sin nombre'}</option>)}
+                </optgroup>
+              ))}
+            </Select>
+          </Field>
+        )}
 
         <div style={{ display: 'grid', gap: 14, paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
           <Field
@@ -157,7 +182,13 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, o
         </div>
 
         <div style={{ display: 'grid', gap: 14, paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
-          <p style={{ fontSize: fs.sm, color: c.muted }}>Solo tú (nunca llega a los jugadores):</p>
+          <p style={{ fontSize: fs.sm, color: c.muted, display: 'flex', alignItems: 'center', gap: 6 }}><Lock size={14} aria-hidden /> Solo tú (nunca llega a los jugadores):</p>
+          <Field label="Misión de la pantalla" hint="El «# Grupo» de la misión en la pantalla del director: la Reserva y «Activar misión» lo enlazan con este aviso.">
+            <Input value={mision} onChange={(e) => setMision(e.target.value)} list={`misiones-aviso-${id}`} placeholder="Barcaza · Reparar" maxLength={120} />
+          </Field>
+          <datalist id={`misiones-aviso-${id}`}>
+            {misiones.map((m) => <option key={m} value={m} />)}
+          </datalist>
           {tipo === 'rumor' && (
             <div>
               <p style={etiqueta}>¿Es verdad?</p>

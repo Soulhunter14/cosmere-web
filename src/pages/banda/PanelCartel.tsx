@@ -11,6 +11,7 @@ import { c, font, fs, tone } from '../../theme'
 import { avisoCerrado, type Aviso, type AvisoPrivado, type BandaCalendario, type BandaEstado, type BandaSecretos, type TipoAviso } from './estado'
 import { aceptarAviso, borrarAviso, descartarAviso, publicarAviso, rechazarAviso, type OpBanda } from './operaciones'
 import { ESTADO_AVISO, TIPO_AVISO, VERDAD_RUMOR, textoSuave, useEjecutar } from './etiquetas'
+import { textoHito } from './misiones'
 import { diasTexto, nombreDia } from './calendario'
 import { AvisoSheet, CerrarAvisoSheet, PistaSheet } from './hojasCartel'
 
@@ -24,6 +25,8 @@ interface Props {
   puedeActuar: boolean
   dinero: (v: number) => string
   aplicar: (op: OpBanda) => void
+  /** For the missions of the GM screen a notice may belong to */
+  campaignId: number
 }
 
 type Filtro = 'todo' | TipoAviso
@@ -33,7 +36,7 @@ type Hoja =
   | { tipo: 'pista'; aviso: Aviso }
 type Confirmacion = { accion: 'rechazar' | 'retirar' | 'borrar'; aviso: Aviso }
 
-export function PanelCartel({ banda, secretos, editable, puedeActuar, dinero, aplicar }: Props) {
+export function PanelCartel({ banda, secretos, editable, puedeActuar, dinero, aplicar, campaignId }: Props) {
   const [filtro, setFiltro] = useState<Filtro>('todo')
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [confirmar, setConfirmar] = useState<Confirmacion | null>(null)
@@ -48,7 +51,10 @@ export function PanelCartel({ banda, secretos, editable, puedeActuar, dinero, ap
   const privadoDe = (a: Aviso): AvisoPrivado | null => secretos?.cartel[a.id] ?? null
 
   const tarjeta = (a: Aviso, acciones: ReactNode) => (
-    <TarjetaAviso key={a.id} aviso={a} origen={origenDe(a)} privado={privadoDe(a)} calendario={banda.calendario} dinero={dinero} acciones={acciones} />
+    <TarjetaAviso
+      key={a.id} aviso={a} origen={origenDe(a)} privado={privadoDe(a)} calendario={banda.calendario} hito={textoHito(banda.metas, a.hito)} dinero={dinero}
+      acciones={acciones}
+    />
   )
   const editar = (a: Aviso, publicado: boolean) => (
     <IconButton label={`Editar ${a.titulo}`} onClick={() => setHoja({ tipo: 'aviso', aviso: a, publicado })}><Pencil size={18} aria-hidden /></IconButton>
@@ -173,6 +179,8 @@ export function PanelCartel({ banda, secretos, editable, puedeActuar, dinero, ap
           publicado={hoja.publicado}
           contactos={banda.contactos}
           calendario={banda.calendario}
+          metas={banda.metas}
+          campaignId={campaignId}
           onClose={() => setHoja(null)}
           aplicar={aplicar}
         />
@@ -219,11 +227,13 @@ function plazoDe(a: Aviso, privado: AvisoPrivado | null, cal: BandaCalendario): 
   return { texto: `Hasta el ${nombreDia(cal, dia)} día ${dia} · quedan ${diasTexto(dia - hoy + 1)}`, alerta: dia - hoy <= 1, oculto }
 }
 
-function TarjetaAviso({ aviso: a, origen, privado, calendario, dinero, acciones }: {
+function TarjetaAviso({ aviso: a, origen, privado, calendario, hito, dinero, acciones }: {
   aviso: Aviso
   origen: string
   privado: AvisoPrivado | null
   calendario: BandaCalendario
+  /** «Reparar · Una nueva banda…»: the goal milestone it serves ('' = none) */
+  hito: string
   dinero: (v: number) => string
   acciones: ReactNode
 }) {
@@ -232,6 +242,7 @@ function TarjetaAviso({ aviso: a, origen, privado, calendario, dinero, acciones 
   const datos = [
     origen && `Lo ofrece: ${origen}`,
     a.lugar && `Lugar: ${a.lugar}`,
+    hito && `Hito de la meta: ${hito}`,
   ].filter(Boolean) as string[]
   return (
     <Card padding={14} style={{ display: 'grid', gap: 8 }}>
@@ -267,7 +278,7 @@ function TarjetaAviso({ aviso: a, origen, privado, calendario, dinero, acciones 
         </div>
       )}
       {avisoCerrado(a) && a.desenlace && <p style={textoSuave}><strong style={{ color: c.text }}>Desenlace:</strong> {a.desenlace}</p>}
-      {privado && (privado.verdad || privado.notas || privado.siCaduca) && (
+      {privado && (privado.verdad || privado.notas || privado.siCaduca || privado.mision) && (
         <div style={{ ...textoSuave, display: 'flex', gap: 6, alignItems: 'flex-start', color: 'var(--gm)' }}>
           <Lock size={14} aria-hidden style={{ flexShrink: 0, marginTop: 3 }} />
           <div style={{ display: 'grid', gap: 2 }}>
@@ -277,6 +288,7 @@ function TarjetaAviso({ aviso: a, origen, privado, calendario, dinero, acciones 
             )}
             {privado.notas && <span style={{ whiteSpace: 'pre-line' }}>{privado.notas}</span>}
             {privado.siCaduca && <span>Si caduca: {privado.siCaduca}</span>}
+            {privado.mision && <span>Misión de la pantalla: {privado.mision}</span>}
           </div>
         </div>
       )}

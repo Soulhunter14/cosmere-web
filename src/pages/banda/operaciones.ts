@@ -12,7 +12,7 @@ import { enEra, type CatalogoBanda, type MejoraOrganizacionDef } from '../../lib
 import { isAvailable } from '../../worlds'
 import {
   MAX_REGISTRO, avisoCerrado, bandaNueva, juntarEnAlmacen, loteCerrado, metaCumplida, nombreLote, nuevoId, recortarCartel,
-  type Actor, type MejoraOrganizacion, type MetaBanda, type RecompensaMeta, type Aviso, type AvisoPrivado, type BandaEstado, type TipoAviso, type BandaSecretos, type Conservacion, type Contacto, type EstadoRefugio, type MejoraRefugio, type Mercancia,
+  type Actor, type MejoraOrganizacion, type MetaBanda, type RecompensaMeta, type Aviso, type AvisoPrivado, type EnlaceHito, type BandaEstado, type TipoAviso, type BandaSecretos, type Conservacion, type Contacto, type EstadoRefugio, type MejoraRefugio, type Mercancia,
   type Movimiento, type Refugio, type ReputacionConocida, type Trabajador, type TrabajadorPrivado, type VisibilidadFaccion,
 } from './estado'
 
@@ -883,6 +883,8 @@ export interface DatosAviso {
   diaLimite: number | null
   /** The players see the deadline on the notice */
   plazoVisible: boolean
+  /** The milestone of a crew goal it serves (everyone sees it); null = none */
+  hito: EnlaceHito | null
 }
 
 /** What the director writes in a notice, only for him */
@@ -899,13 +901,13 @@ const limpiarAviso = (d: DatosAviso) => {
   return {
     tipo: d.tipo, titulo, texto: d.texto.trim(), origenContacto: d.origenContacto, origenTexto: d.origenContacto ? '' : d.origenTexto.trim(),
     lugar: d.lugar.trim(), recompensa: d.recompensa.trim(), pago: d.pago === null || d.pago === 0 ? null : redondear(d.pago),
-    obligatorio: d.obligatorio, diaLimite: d.plazoVisible ? d.diaLimite : null,
+    obligatorio: d.obligatorio, diaLimite: d.plazoVisible ? d.diaLimite : null, hito: d.hito,
   }
 }
 
 /** The private part of a notice: what only the director wrote, and the deadline */
 const limpiarPrivadoAviso = (p: DatosPrivadosAviso, d: DatosAviso): AvisoPrivado =>
-  ({ verdad: d.tipo === 'rumor' ? p.verdad : null, notas: p.notas.trim(), siCaduca: p.siCaduca.trim(), diaLimite: d.diaLimite })
+  ({ verdad: d.tipo === 'rumor' ? p.verdad : null, notas: p.notas.trim(), siCaduca: p.siCaduca.trim(), diaLimite: d.diaLimite, mision: p.mision.trim() })
 
 const conPrivado = (s: BandaSecretos, id: string, p: AvisoPrivado): BandaSecretos => ({ ...s, cartel: { ...s.cartel, [id]: p } })
 
@@ -958,6 +960,24 @@ export const editarAviso = (id: string, datos: DatosAviso, privado: DatosPrivado
   avisoAbierto(doc, id)
   const d = limpiarAviso(datos)
   return { banda: cambiarAviso(doc.banda, id, d), secretos: conPrivado(doc.secretos, id, limpiarPrivadoAviso(privado, datos)) }
+}
+
+/**
+ * Links a notice (a draft, on the board or already closed) with a mission of the GM screen (its `# Grupo`; '' = none) and the goal
+ * milestone it serves (null = none). Other notices linked with the same mission keep their link: a mission may have had an earlier one
+ */
+export const vincularMision = (id: string, mision: string, hito: EnlaceHito | null): OpBanda => (doc) => {
+  const borrador = doc.secretos.borradores.some((a) => a.id === id)
+  if (!borrador && !doc.banda.cartel.some((a) => a.id === id)) throw new ErrorBanda('Ese aviso ya no existe.')
+  if (hito && !doc.banda.metas.some((m) => m.id === hito.metaId && m.hitos.some((h) => h.id === hito.hitoId))) {
+    throw new ErrorBanda('Ese hito ya no existe.')
+  }
+  const privado = { ...(doc.secretos.cartel[id] ?? { verdad: null, notas: '', siCaduca: '', diaLimite: null, mision: '' }), mision: mision.trim() }
+  const secretos = conPrivado(
+    borrador ? { ...doc.secretos, borradores: doc.secretos.borradores.map((a) => (a.id === id ? { ...a, hito } : a)) } : doc.secretos,
+    id, privado,
+  )
+  return { banda: borrador ? doc.banda : cambiarAviso(doc.banda, id, { hito }), secretos }
 }
 
 /** The crew takes it on: it is in progress until the director closes it */

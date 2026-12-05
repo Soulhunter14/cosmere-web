@@ -8,8 +8,8 @@ import { leerEscena, tituloDe } from './guion'
 import { descargarTexto } from './exportar'
 import { ESCENA_META } from './meta'
 import { archivoDe, misionesDe, pasarASesion, quitarDeReserva, reservaEnMarkdown, type Mision } from './reserva'
-import { PlazoMision } from './TarjetaBanda'
 import { useBandaPantalla } from './bandaPantalla'
+import { RelacionMision, misionesFueraDeReserva } from './RelacionMision'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
@@ -41,6 +41,8 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
   const [quitando, setQuitando] = useState<Quitar | null>(null)
   const [aviso, setAviso] = useState<{ texto: string; id: string | null } | null>(null)
   const misiones = misionesDe(estado.reserva)
+  /** Missions the crew sheet links to that have left the reserve (in the session, played or only a notice) */
+  const fuera = banda ? misionesFueraDeReserva(banda, misiones.map((m) => m.grupo)) : []
   const actualId = estado.escenaActual?.origen === 'propia' && estado.escenasPropias.some((e) => e.id === estado.escenaActual?.escenaId)
     ? estado.escenaActual.escenaId
     : null
@@ -107,8 +109,8 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
                   <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                     <p style={{ ...eyebrow, color: tone.gold.fg }}>Misión · {escenas(m.escenas.length)}</p>
                     <h3 style={{ fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, lineHeight: 1.25, color: c.text }}>{nombreMision(m)}</h3>
-                    {banda && m.grupo && (
-                      <div style={{ marginTop: 4 }}><PlazoMision banda={banda.banda} secretos={banda.secretos} grupo={m.grupo} /></div>
+                    {m.grupo && (
+                      <div style={{ marginTop: 6 }}><RelacionMision grupo={m.grupo} datos={banda} /></div>
                     )}
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -158,6 +160,21 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
               </li>
             ))}
           </ul>
+        )}
+
+        {fuera.length > 0 && (
+          <section aria-labelledby="reserva-fuera" style={stack(10)}>
+            <h3 id="reserva-fuera" style={{ ...eyebrow, color: c.subtle, paddingTop: 6 }}>Activas y cerradas</h3>
+            <p style={{ fontSize: fs.sm, color: c.muted, marginTop: -4 }}>Misiones con aviso o evento en la banda cuyas escenas ya no están en la reserva.</p>
+            <ul style={{ ...listReset, ...stack(10) }}>
+              {fuera.map((g) => (
+                <li key={g} style={{ ...tarjeta, ...stack(8) }}>
+                  <h4 style={{ fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, lineHeight: 1.25, color: c.text }}>{g}</h4>
+                  <RelacionMision grupo={g} datos={banda} />
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
       <ConfirmDialog

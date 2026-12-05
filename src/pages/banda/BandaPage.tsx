@@ -4,7 +4,7 @@
  * see it (the server answers 403). Spec: docs/banda/propuesta.md.
  */
 import { useRef, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { CalendarDays, ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
 import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Spinner, TabPanel, Tabs } from '../../components/ui'
 import { fadeEdge, useKeepSelectedTabVisible, useScrollFades } from '../../components/tabStripOverflow'
@@ -53,7 +53,9 @@ export function BandaPage() {
   const cfg = useWorldConfig()
   const campaign = useCampaignStore((s) => s.currentCampaign)
   const b = useBanda(cId)
-  const [tab, setTab] = useState<Tab>('refugio')
+  // `?pestana=cartel` opens that tab (the GM screen's reserve links to a mission's notice)
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === params.get('pestana'))?.id ?? 'refugio')
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [pista, setPista] = useState<Pista | null>(null)
   // Eight tabs do not fit in 680 px: the strip scrolls, fades the edge that hides tabs and keeps the selected one in view
@@ -198,6 +200,7 @@ export function BandaPage() {
           {tab === 'cartel' && (
             <PanelCartel
               banda={banda} secretos={b.esDirector ? secretos : null} editable={b.editable} puedeActuar={b.puedeActuar} dinero={dinero} aplicar={b.aplicar}
+              campaignId={cId}
             />
           )}
           {tab === 'calendario' && (

@@ -946,6 +946,11 @@ export const publicarAviso = (id: string): OpBanda => (doc, ctx) => {
     if (doc.banda.cartel.some((a) => a.id === id)) return doc
     throw new ErrorBanda('Ese borrador ya no existe.')
   }
+  // A notice whose deadline is already behind would expire as soon as a day passes, without anyone seeing it
+  const limite = doc.secretos.cartel[id]?.diaLimite ?? null
+  if (limite !== null && limite < doc.banda.calendario.dia) {
+    throw new ErrorBanda(`El plazo de este aviso ya ha pasado (día ${limite}). Cámbialo antes de publicarlo.`)
+  }
   const aviso: Aviso = { ...borrador, estado: 'publicado', publicadoEn: ctx.ahora }
   return {
     banda: anotar({ ...doc.banda, cartel: [...doc.banda.cartel, aviso] }, ctx, {

@@ -3,16 +3,18 @@
  * Spec: docs/pantalla-director/misiones-activar.md §3
  */
 import type { ToneName } from '../../theme'
-import type { AvisoMision } from '../banda/misiones'
+import type { BandaEstado, BandaSecretos } from '../banda/estado'
+import { claveMision, type AvisoMision } from '../banda/misiones'
 import type { SituacionMision } from './reserva'
 
-export type EstadoMision = 'cumplida' | 'fallida' | 'caducada' | 'jugada' | 'en-sesion' | 'en-curso' | 'en-cartel' | 'en-reserva' | 'sin-preparar'
+export type EstadoMision = 'cumplida' | 'fallida' | 'caducada' | 'jugada' | 'omitida' | 'en-sesion' | 'en-curso' | 'en-cartel' | 'en-reserva' | 'sin-preparar'
 
 export const ESTADO_MISION: Record<EstadoMision, { label: string; tono: ToneName }> = {
   cumplida: { label: 'Cumplida', tono: 'esmeralda' },
   fallida: { label: 'Fallida', tono: 'rubi' },
   caducada: { label: 'Caducada', tono: 'cuarzo' },
   jugada: { label: 'Jugada', tono: 'esmeralda' },
+  omitida: { label: 'Omitida', tono: 'cuarzo' },
   'en-sesion': { label: 'En la sesión', tono: 'zafiro' },
   'en-curso': { label: 'En curso', tono: 'amatista' },
   'en-cartel': { label: 'En el Cartel', tono: 'topacio' },
@@ -26,7 +28,9 @@ export function estadoMision(s: SituacionMision, aviso: AvisoMision | null): Est
   if (a?.estado === 'cumplido') return 'cumplida'
   if (a?.estado === 'fallido') return 'fallida'
   if (a && (a.estado === 'rechazado' || a.estado === 'caducado' || a.estado === 'descartado')) return 'caducada'
-  if (s.archivadas.length > 0 && s.enSesion.length === 0 && s.enReserva.length === 0) return 'jugada'
+  if (s.archivadas.length > 0 && s.enSesion.length === 0 && s.enReserva.length === 0) {
+    return s.archivadas.every((e) => e.omitida) ? 'omitida' : 'jugada'
+  }
   if (s.enSesion.length > 0) return 'en-sesion'
   if (a?.estado === 'aceptado') return 'en-curso'
   if (a?.estado === 'publicado') return 'en-cartel'
@@ -36,3 +40,23 @@ export function estadoMision(s: SituacionMision, aviso: AvisoMision | null): Est
 
 /** «Barcaza · Reparar» → «Reparar»: the title a new notice starts with */
 export const tituloAvisoDe = (grupo: string) => grupo.split('·').pop()?.trim() || grupo.trim()
+
+export type DatosBanda = { banda: BandaEstado; secretos: BandaSecretos }
+
+/**
+ * Missions the crew sheet knows (a notice or an event linked with them) whose scenes are no longer in the reserve: the reserve lists them
+ * under «Activas y cerradas». In the order the board and the calendar have them, without repeats
+ */
+export function misionesFueraDeReserva(d: DatosBanda, gruposReserva: string[]): string[] {
+  const vistas = new Set(gruposReserva.map(claveMision).filter(Boolean))
+  const fuera: string[] = []
+  const anadir = (m: string) => {
+    const k = claveMision(m)
+    if (!k || vistas.has(k)) return
+    vistas.add(k)
+    fuera.push(m.trim())
+  }
+  for (const a of [...d.secretos.borradores, ...d.banda.cartel]) anadir(d.secretos.cartel[a.id]?.mision ?? '')
+  for (const p of Object.values(d.secretos.calendario.privados)) anadir(p.mision)
+  return fuera
+}

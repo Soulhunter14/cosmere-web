@@ -7,7 +7,7 @@ import { Lock } from 'lucide-react'
 import { Button, ErrorMessage, Field, Input, Segmented, Select, Sheet, Switch, Textarea } from '../../components/ui'
 import { c, fs } from '../../theme'
 import { nuevoId, type Aviso, type AvisoPrivado, type BandaCalendario, type Contacto, type MetaBanda, type TipoAviso, type VerdadRumor } from './estado'
-import { useMisionesPantalla } from './hojasCalendario'
+import { useMisionesPantalla } from './useMisionesPantalla'
 import { enlaceDeValor, hitosElegibles, valorHito } from './misiones'
 import { cuando, nombreDia } from './calendario'
 import {

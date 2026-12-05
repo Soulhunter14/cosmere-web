@@ -9,7 +9,8 @@ import { descargarTexto } from './exportar'
 import { ESCENA_META } from './meta'
 import { archivoDe, misionesDe, pasarASesion, quitarDeReserva, reservaEnMarkdown, type Mision } from './reserva'
 import { useBandaPantalla } from './bandaPantalla'
-import { RelacionMision, misionesFueraDeReserva } from './RelacionMision'
+import { RelacionMision } from './RelacionMision'
+import { misionesFueraDeReserva } from './mision'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }

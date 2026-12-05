@@ -11,9 +11,9 @@ import { Badge, Button, ErrorMessage, Field, Select, Sheet, Spinner } from '../.
 import { c, fs, pill, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { situacionMision } from './reserva'
-import { ESTADO_MISION, estadoMision, tituloAvisoDe } from './mision'
-import { insigniaEvento } from './TarjetaBanda'
-import { avisoCerrado, type Aviso, type AvisoPrivado, type BandaEstado, type BandaSecretos } from '../banda/estado'
+import { ESTADO_MISION, estadoMision, tituloAvisoDe, type DatosBanda } from './mision'
+import { insigniaEvento } from './bandaPantalla'
+import { avisoCerrado, type Aviso, type AvisoPrivado } from '../banda/estado'
 import { eventosDeMision } from '../banda/calendario'
 import { avisoDeMision, claveMision, enlaceDeValor, hitosElegibles, textoHito, valorHito } from '../banda/misiones'
 import { vincularMision } from '../banda/operaciones'
@@ -25,26 +25,6 @@ const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection:
 const fila: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: fs.sm, color: c.text }
 const rotulo: CSSProperties = { fontSize: fs.xs, fontWeight: 650, color: c.subtle, minWidth: 72 }
 const escenas = (n: number) => `${n} escena${n === 1 ? '' : 's'}`
-
-export type DatosBanda = { banda: BandaEstado; secretos: BandaSecretos }
-
-/**
- * Missions the crew sheet knows (a notice or an event linked with them) whose scenes are no longer in the reserve: the reserve lists them
- * under «Activas y cerradas». In the order the board and the calendar have them, without repeats
- */
-export function misionesFueraDeReserva(d: DatosBanda, gruposReserva: string[]): string[] {
-  const vistas = new Set(gruposReserva.map(claveMision).filter(Boolean))
-  const fuera: string[] = []
-  const anadir = (m: string) => {
-    const k = claveMision(m)
-    if (!k || vistas.has(k)) return
-    vistas.add(k)
-    fuera.push(m.trim())
-  }
-  for (const a of [...d.secretos.borradores, ...d.banda.cartel]) anadir(d.secretos.cartel[a.id]?.mision ?? '')
-  for (const p of Object.values(d.secretos.calendario.privados)) anadir(p.mision)
-  return fuera
-}
 
 type Accion = { tipo: 'nuevo' } | { tipo: 'editar'; aviso: Aviso; borrador: boolean } | { tipo: 'vincular' }
 
@@ -60,7 +40,7 @@ export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBa
   const vigente = am && (am.borrador || !avisoCerrado(am.aviso)) ? am : null
   const sesion = [
     s.enSesion.length > 0 && `${escenas(s.enSesion.length)} en la sesión`,
-    s.archivadas.length > 0 && `${escenas(s.archivadas.length)} ya ${s.archivadas.length === 1 ? 'jugada' : 'jugadas'}`,
+    s.archivadas.length > 0 && `${escenas(s.archivadas.length)} ya ${s.archivadas.every((e) => e.omitida) ? 'omitida' : 'jugada'}${s.archivadas.length === 1 ? '' : 's'}`,
   ].filter(Boolean).join(' · ')
 
   return (

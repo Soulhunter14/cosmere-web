@@ -3,10 +3,8 @@
  * Spec: docs/banda/propuesta-calendario.md.
  */
 import { useMemo, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, Lock } from 'lucide-react'
 import { Badge, Button, ErrorMessage, Field, Input, Segmented, Select, Sheet, Stepper, Switch, Textarea } from '../../components/ui'
-import { gmScreenApi } from '../../api/gmScreen'
 import { c, font, fs, numeral, radius, tone } from '../../theme'
 import { eventoAbierto, type BandaEstado, type EstadoEvento, type EventoCalendario, type EventoPrivado, type MomentoDia } from './estado'
 import type { CtxBanda, DocBanda, OpBanda } from './operaciones'
@@ -15,6 +13,7 @@ import {
   nuevoIdEvento, pasarDias, posponerEvento, privadoVacio, simularDias, type DatosEvento, type EventoVisto,
 } from './calendario'
 import { textoSuave, useEjecutar } from './etiquetas'
+import { useMisionesPantalla } from './useMisionesPantalla'
 
 const titulo = { fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, color: c.text } as const
 const etiqueta = { fontSize: fs.sm, fontWeight: 650, color: c.text, marginBottom: 6 } as const
@@ -45,27 +44,6 @@ function CampoDia({ label, valor, onCambio, hoy, inicioSemana, hint }: {
       )}
     </div>
   )
-}
-
-/** Groups of the missions of the GM screen (reserve and session), for linking an event to one: only the director reads them */
-export function useMisionesPantalla(campaignId: number): string[] {
-  const q = useQuery({
-    queryKey: ['gm-screen-misiones', campaignId],
-    queryFn: () => gmScreenApi.get(campaignId),
-    staleTime: 60_000,
-    retry: false,
-  })
-  return useMemo(() => {
-    const estado = (q.data?.state ?? {}) as { reserva?: unknown; escenasPropias?: unknown }
-    const escenas = [estado.reserva, estado.escenasPropias].flatMap((l) => (Array.isArray(l) ? l : []))
-    // Each scene keeps its mission in a `grupo:` line of its Markdown (docs/pantalla-director/guion-formato.md)
-    const grupoDe = (e: unknown) => {
-      const md = e && typeof e === 'object' ? (e as { md?: unknown }).md : null
-      return typeof md === 'string' ? (/^grupo:[ \t]*(.+)$/m.exec(md)?.[1] ?? '').trim() : ''
-    }
-    const grupos = escenas.map(grupoDe)
-    return [...new Set(grupos.filter(Boolean))].sort((a, b) => a.localeCompare(b))
-  }, [q.data])
 }
 
 /** Writes an event: when it is, what the players read and what only the director knows. `visto` null = new (on `diaInicial`) */
@@ -456,7 +434,7 @@ export function AjustarCalendarioSheet({ banda, onClose, aplicar }: { banda: Ban
       open
       onClose={onClose}
       title="Ajustar el calendario"
-      description="Para corregir el día en que está la historia. No caduca nada: para que pase el tiempo, usa «Pasar días»."
+      description="Para corregir el día en que está la historia. No caduca nada: los eventos pendientes y los plazos del cartel se mueven con el día. Para que pase el tiempo, usa «Pasar días»."
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>

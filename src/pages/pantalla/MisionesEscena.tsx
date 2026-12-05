@@ -215,7 +215,9 @@ function HojaActivarMision({ grupo, onClose, onVer }: { grupo: string; onClose: 
                 {s.enSesion.length > 0
                   ? `Sus escenas ya están en la sesión (${escenas(s.enSesion.length)}).`
                   : s.archivadas.length > 0
-                    ? 'Sus escenas ya se jugaron en una sesión anterior.'
+                    ? s.archivadas.every((e) => e.omitida)
+                      ? 'Sus escenas se omitieron en una sesión anterior.'
+                      : 'Sus escenas ya se jugaron en una sesión anterior.'
                     : 'No hay escenas de esta misión en la reserva.'}
               </p>
             )}

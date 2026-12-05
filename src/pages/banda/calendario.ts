@@ -246,14 +246,50 @@ export const pasarDias = (dias: number): OpBanda => (doc, ctx) => {
   }
 }
 
-/** The director sets the day the story is on and which weekday day 1 was (a correction: nothing expires) */
+/**
+ * Moves by `delta` days everything still open: pending events (published and hidden, with their real last day) and the deadlines of the
+ * notices on the board and of the drafts. Closed things keep their days
+ */
+function moverAbierto(doc: DocBanda, delta: number): DocBanda {
+  const dia = (n: number) => Math.max(1, n + delta)
+  const limite = (n: number | null) => (n === null ? null : Math.max(0, n + delta))
+  const evento = (e: EventoCalendario): EventoCalendario => (eventoAbierto(e) ? { ...e, desde: dia(e.desde), hasta: Math.max(dia(e.desde), dia(e.hasta)) } : e)
+  const eventos = doc.banda.calendario.eventos.map(evento)
+  const borradoresEv = doc.secretos.calendario.borradores.map(evento)
+  const abiertos = new Set([...eventos, ...borradoresEv].filter(eventoAbierto).map((e) => e.id))
+  const privados: Record<string, EventoPrivado> = {}
+  for (const [id, p] of Object.entries(doc.secretos.calendario.privados)) {
+    privados[id] = abiertos.has(id) && p.hastaReal !== null ? { ...p, hastaReal: dia(p.hastaReal) } : p
+  }
+  const aviso = (a: Aviso): Aviso => (avisoCerrado(a) ? a : { ...a, diaLimite: limite(a.diaLimite) })
+  const cartel = doc.banda.cartel.map(aviso)
+  const borradores = doc.secretos.borradores.map(aviso)
+  const conPlazo = new Set([...cartel, ...borradores].filter((a) => !avisoCerrado(a)).map((a) => a.id))
+  const secretosCartel = Object.fromEntries(
+    Object.entries(doc.secretos.cartel).map(([id, p]) => [id, conPlazo.has(id) ? { ...p, diaLimite: limite(p.diaLimite) } : p]),
+  )
+  return {
+    banda: { ...doc.banda, cartel, calendario: { ...doc.banda.calendario, eventos } },
+    secretos: {
+      ...doc.secretos, borradores, cartel: secretosCartel,
+      calendario: { ...doc.secretos.calendario, borradores: borradoresEv, privados },
+    },
+  }
+}
+
+/**
+ * The director sets the day the story is on and which weekday day 1 was. It is a correction, not time passing: nothing expires, so
+ * what is still open (pending events, deadlines of notices and drafts) moves with the day and keeps the days it had left
+ */
 export const ajustarCalendario = (dia: number, inicioSemana: number): OpBanda => (doc, ctx) => {
   if (!Number.isInteger(dia) || dia < 1) throw new ErrorBanda('El día es un número del 1 en adelante.')
   if (!Number.isInteger(inicioSemana) || inicioSemana < 0 || inicioSemana > 6) throw new ErrorBanda('Elige el día de la semana.')
-  const cal: BandaCalendario = { ...doc.banda.calendario, dia, inicioSemana }
+  const delta = dia - doc.banda.calendario.dia
+  const movido = delta === 0 ? doc : moverAbierto(doc, delta)
+  const cal: BandaCalendario = { ...movido.banda.calendario, dia, inicioSemana }
   return {
-    ...doc,
-    banda: anotar({ ...doc.banda, calendario: cal }, ctx, { tipo: 'calendario', motivo: `Calendario ajustado: hoy es el ${fechaTexto(cal, dia).toLowerCase()}` }),
+    ...movido,
+    banda: anotar({ ...movido.banda, calendario: cal }, ctx, { tipo: 'calendario', motivo: `Calendario ajustado: hoy es el ${fechaTexto(cal, dia).toLowerCase()}` }),
   }
 }
 

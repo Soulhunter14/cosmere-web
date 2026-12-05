@@ -1030,7 +1030,8 @@ function normalizarSecretosCalendario(v: unknown): SecretosCalendario {
   const r = obj(v)
   const privados: Record<string, EventoPrivado> = {}
   for (const [k, x] of Object.entries(obj(r.privados))) privados[k] = normalizarEventoPrivado(x)
-  return { borradores: arr(r.borradores).map(normalizarEvento).map((e) => ({ ...e, estado: 'pendiente' as const })), privados }
+  // A hidden event keeps its state: the director can close it too (the players never see how it ended)
+  return { borradores: arr(r.borradores).map(normalizarEvento), privados }
 }
 
 function normalizarSuceso(v: unknown): SucesoTirado {

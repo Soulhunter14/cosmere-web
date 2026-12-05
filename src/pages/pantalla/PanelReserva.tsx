@@ -8,6 +8,8 @@ import { leerEscena, tituloDe } from './guion'
 import { descargarTexto } from './exportar'
 import { ESCENA_META } from './meta'
 import { archivoDe, misionesDe, pasarASesion, quitarDeReserva, reservaEnMarkdown, type Mision } from './reserva'
+import { PlazoMision } from './TarjetaBanda'
+import { useBandaPantalla } from './bandaPantalla'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
@@ -21,7 +23,8 @@ type Quitar = { tipo: 'mision'; mision: Mision } | { tipo: 'escena'; escena: Esc
 
 /**
  * «Reserva»: the side missions prepared out of the session. The director adds a whole mission or one scene right after the
- * current scene (or at the end) when the table goes that way; they leave the reserve. It also imports, downloads and removes.
+ * current scene (or at the end) when the table goes that way; they leave the reserve. It also imports, downloads and removes. A mission
+ * with an event on the crew's calendar shows its deadline (docs/banda/propuesta-calendario.md).
  */
 export function HojaReserva({ onClose, onImportar, onVer, vista }: {
   onClose: () => void
@@ -32,7 +35,8 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
   /** The scene read only, for «Ver» */
   vista: (esc: EscenaPropia) => ReactNode
 }) {
-  const { estado, actualizar } = usePantalla()
+  const { estado, actualizar, cId } = usePantalla()
+  const banda = useBandaPantalla(cId)
   const [abierta, setAbierta] = useState<string | null>(null)
   const [quitando, setQuitando] = useState<Quitar | null>(null)
   const [aviso, setAviso] = useState<{ texto: string; id: string | null } | null>(null)
@@ -103,6 +107,9 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
                   <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                     <p style={{ ...eyebrow, color: tone.gold.fg }}>Misión · {escenas(m.escenas.length)}</p>
                     <h3 style={{ fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, lineHeight: 1.25, color: c.text }}>{nombreMision(m)}</h3>
+                    {banda && m.grupo && (
+                      <div style={{ marginTop: 4 }}><PlazoMision banda={banda.banda} secretos={banda.secretos} grupo={m.grupo} /></div>
+                    )}
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <Button size="sm" variant="gold" icon={<ListPlus size={15} aria-hidden />} onClick={() => anadir(m.escenas.map((e) => e.id), `«${nombreMision(m)}» (${escenas(m.escenas.length)})`)}>

@@ -5,7 +5,7 @@
  */
 import { useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
+import { CalendarDays, ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
 import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Spinner, TabPanel, Tabs } from '../../components/ui'
 import { fadeEdge, useKeepSelectedTabVisible, useScrollFades } from '../../components/tabStripOverflow'
 import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
@@ -22,10 +22,11 @@ import { PanelTrabajadores } from './PanelTrabajadores'
 import { PanelContactos } from './PanelContactos'
 import { PanelMetas } from './PanelMetas'
 import { PanelRegistro } from './PanelRegistro'
+import { PanelCalendario } from './PanelCalendario'
 import { guardarNotasSecretas } from './operaciones'
 import { textoSuave } from './etiquetas'
 
-type Tab = 'refugio' | 'metas' | 'cartel' | 'almacen' | 'trabajadores' | 'contactos' | 'registro'
+type Tab = 'refugio' | 'metas' | 'cartel' | 'calendario' | 'almacen' | 'trabajadores' | 'contactos' | 'registro'
 
 const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
   { id: 'refugio', label: 'Refugio', icon: Warehouse },
@@ -33,6 +34,8 @@ const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
   { id: 'metas', label: 'Metas', icon: Target },
   // The mission board (docs/banda/propuesta-cartel-misiones.md)
   { id: 'cartel', label: 'Cartel', icon: ClipboardList },
+  // In-game days, events and deadlines (docs/banda/propuesta-calendario.md)
+  { id: 'calendario', label: 'Calendario', icon: CalendarDays },
   // Only in a world with a black market (CatalogoBanda.mercadoNegro)
   { id: 'almacen', label: 'Almacén', icon: Package },
   { id: 'trabajadores', label: 'Trabajadores', icon: Users },
@@ -53,7 +56,7 @@ export function BandaPage() {
   const [tab, setTab] = useState<Tab>('refugio')
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [pista, setPista] = useState<Pista | null>(null)
-  // Seven tabs do not fit in 680 px: the strip scrolls, fades the edge that hides tabs and keeps the selected one in view
+  // Eight tabs do not fit in 680 px: the strip scrolls, fades the edge that hides tabs and keeps the selected one in view
   const tabsRef = useRef<HTMLDivElement>(null)
   const conPestanas = b.carga === 'lista' && b.existe
   const fades = useScrollFades(tabsRef, conPestanas)
@@ -195,6 +198,11 @@ export function BandaPage() {
           {tab === 'cartel' && (
             <PanelCartel
               banda={banda} secretos={b.esDirector ? secretos : null} editable={b.editable} puedeActuar={b.puedeActuar} dinero={dinero} aplicar={b.aplicar}
+            />
+          )}
+          {tab === 'calendario' && (
+            <PanelCalendario
+              doc={b.doc} secretos={b.esDirector ? secretos : null} editable={b.editable} campaignId={cId} crearCtx={b.ctx} aplicar={b.aplicar}
             />
           )}
           {tab === 'almacen' && catalogo.mercadoNegro && (

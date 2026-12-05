@@ -26,6 +26,7 @@ const TIPO: Record<TipoMovimiento, string> = {
   mercado: 'Mercado negro',
   cartel: 'Cartel',
   meta: 'Metas',
+  calendario: 'Calendario',
   nota: 'Nota',
 }
 

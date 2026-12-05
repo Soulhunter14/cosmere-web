@@ -879,31 +879,33 @@ export interface DatosAviso {
   pago: number | null
   /** The players cannot reject it */
   obligatorio: boolean
-  /** Weeks before it expires (private: only the director knows it); null = no deadline */
-  semanasRestantes: number | null
+  /** Last calendar day it is open (private unless `plazoVisible`); null = no deadline */
+  diaLimite: number | null
+  /** The players see the deadline on the notice */
+  plazoVisible: boolean
 }
 
 /** What the director writes in a notice, only for him */
-export type DatosPrivadosAviso = Omit<AvisoPrivado, 'semanasRestantes'>
+export type DatosPrivadosAviso = Omit<AvisoPrivado, 'diaLimite'>
 
 export const ETIQUETA_AVISO: Record<TipoAviso, string> = { encargo: 'Encargo', rumor: 'Rumor', amenaza: 'Amenaza' }
 
 const limpiarAviso = (d: DatosAviso) => {
   const titulo = exigirTexto(d.titulo, 'el título')
   if (d.pago !== null && (!Number.isFinite(d.pago) || d.pago < 0)) throw new ErrorBanda('El pago no puede ser negativo.')
-  if (d.semanasRestantes !== null && (!Number.isInteger(d.semanasRestantes) || d.semanasRestantes < 1)) {
-    throw new ErrorBanda('El plazo es de 1 semana o más (déjalo vacío si no tiene).')
+  if (d.diaLimite !== null && (!Number.isInteger(d.diaLimite) || d.diaLimite < 1)) {
+    throw new ErrorBanda('El último día del plazo es un día del calendario, del 1 en adelante (déjalo vacío si no tiene).')
   }
   return {
     tipo: d.tipo, titulo, texto: d.texto.trim(), origenContacto: d.origenContacto, origenTexto: d.origenContacto ? '' : d.origenTexto.trim(),
     lugar: d.lugar.trim(), recompensa: d.recompensa.trim(), pago: d.pago === null || d.pago === 0 ? null : redondear(d.pago),
-    obligatorio: d.obligatorio,
+    obligatorio: d.obligatorio, diaLimite: d.plazoVisible ? d.diaLimite : null,
   }
 }
 
 /** The private part of a notice: what only the director wrote, and the deadline */
 const limpiarPrivadoAviso = (p: DatosPrivadosAviso, d: DatosAviso): AvisoPrivado =>
-  ({ verdad: d.tipo === 'rumor' ? p.verdad : null, notas: p.notas.trim(), siCaduca: p.siCaduca.trim(), semanasRestantes: d.semanasRestantes })
+  ({ verdad: d.tipo === 'rumor' ? p.verdad : null, notas: p.notas.trim(), siCaduca: p.siCaduca.trim(), diaLimite: d.diaLimite })
 
 const conPrivado = (s: BandaSecretos, id: string, p: AvisoPrivado): BandaSecretos => ({ ...s, cartel: { ...s.cartel, [id]: p } })
 
@@ -1025,22 +1027,19 @@ export const borrarAviso = (id: string): OpBanda => (doc, ctx) => {
 }
 
 /**
- * Weeks pass for the board (the director: the deadlines are in his private part): open notices with a deadline count down; a published
- * one that reaches 0 expires (it goes to the archive and the public ledger says so), one in progress stays at 0 («Fuera de plazo», only
- * for him). Returns the expired ones and the ones in progress that ran out of time now, for his summary
+ * The calendar reaches `nuevoDia` for the board (the director: the deadlines are in his private part): a published notice whose last day
+ * is behind expires (it goes to the archive and the public ledger says so); one in progress stays open, «Fuera de plazo» (only for him).
+ * Returns the expired ones and the ones in progress that ran out of time now, for his summary. It does not move the calendar
  */
-export function pasarSemanasCartel(doc: DocBanda, semanas: number, ctx: CtxBanda): { doc: DocBanda; caducados: Aviso[]; fueraDePlazo: Aviso[] } {
+export function caducarCartel(doc: DocBanda, nuevoDia: number, ctx: CtxBanda): { doc: DocBanda; caducados: Aviso[]; fueraDePlazo: Aviso[] } {
   const caducados: Aviso[] = []
   const fueraDePlazo: Aviso[] = []
-  const privados = { ...doc.secretos.cartel }
+  const hoy = doc.banda.calendario.dia
   const cartel = doc.banda.cartel.map((a) => {
-    const p = privados[a.id]
-    if (avisoCerrado(a) || !p || p.semanasRestantes === null) return a
-    const quedan = Math.max(0, p.semanasRestantes - semanas)
-    privados[a.id] = { ...p, semanasRestantes: quedan }
-    if (quedan > 0 || p.semanasRestantes === 0) return a
+    const limite = doc.secretos.cartel[a.id]?.diaLimite ?? null
+    if (avisoCerrado(a) || limite === null || limite >= nuevoDia) return a
     if (a.estado === 'aceptado') {
-      fueraDePlazo.push(a)
+      if (limite >= hoy) fueraDePlazo.push(a)
       return a
     }
     const caducado: Aviso = { ...a, estado: 'caducado', cerradoEn: ctx.ahora }
@@ -1049,7 +1048,7 @@ export function pasarSemanasCartel(doc: DocBanda, semanas: number, ctx: CtxBanda
   })
   let banda: BandaEstado = { ...doc.banda, cartel }
   for (const a of caducados) banda = anotar(banda, ctx, { tipo: 'cartel', objetivo: a.titulo, motivo: `Caducado: ${nombreAviso(a)}` })
-  return { doc: { banda: { ...banda, cartel: recortarCartel(banda.cartel) }, secretos: { ...doc.secretos, cartel: privados } }, caducados, fueraDePlazo }
+  return { doc: { ...doc, banda: { ...banda, cartel: recortarCartel(banda.cartel) } }, caducados, fueraDePlazo }
 }
 
 // ─── Goals and organization upgrades (docs/banda/propuesta-metas.md) ──────

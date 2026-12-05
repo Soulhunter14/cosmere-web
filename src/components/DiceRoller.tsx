@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useId, useMemo, useRef, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useState, useCallback, useEffect, useId, useMemo, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowUp, Check, ChevronDown, History, X, type LucideIcon } from 'lucide-react'
 import {
@@ -17,6 +17,7 @@ import type { SkillField } from '../lib/talentGraph'
 import type { AttrField, HabilidadDef, WorldConfig } from '../worlds/types'
 import { Avatar, Button, EmptyState, Field, IconButton, Input, Segmented, Select, Stepper, Tabs, type TabItem } from './ui'
 import { PlotIcon } from './GameIcons'
+import { fadeEdge, useKeepSelectedTabVisible, useScrollFades } from './tabStripOverflow'
 import { cosmereImage } from '../lib/cosmereAssets'
 import { RollModeIcons } from '../lib/gameIcons'
 import { characterPalette } from '../lib/avatar'
@@ -1374,32 +1375,6 @@ const countBadge: CSSProperties = {
   fontFamily: font.ui, fontSize: fs.xs, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
 }
 
-/** Edge fades on the horizontally scrolling tab strip, so the hidden tabs are discoverable */
-function useScrollFades(wrapRef: RefObject<HTMLDivElement | null>, active: boolean) {
-  const [fades, setFades] = useState({ start: false, end: false })
-  useEffect(() => {
-    if (!active) return
-    const el = wrapRef.current?.querySelector<HTMLElement>('[role="tablist"]')
-    if (!el) return
-    const update = () => {
-      const start = el.scrollLeft > 2
-      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
-      setFades((f) => (f.start === start && f.end === end ? f : { start, end }))
-    }
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    el.addEventListener('scroll', update, { passive: true })
-    return () => { ro.disconnect(); el.removeEventListener('scroll', update) }
-  }, [wrapRef, active])
-  return fades
-}
-
-const fadeEdge = (side: 'left' | 'right', r: number = radius.full): CSSProperties => ({
-  position: 'absolute', top: 1, bottom: 1, [side]: 1, width: 32, pointerEvents: 'none',
-  borderRadius: side === 'left' ? `${r}px 0 0 ${r}px` : `0 ${r}px ${r}px 0`,
-  background: `linear-gradient(${side === 'left' ? '90deg' : '270deg'}, var(--surface-1) 30%, transparent)`,
-})
-
 export function DiceRoller() {
   const [open, setOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<TabId>('combat')
@@ -1491,17 +1466,7 @@ export function DiceRoller() {
   const fades = useScrollFades(tabsWrapRef, open)
 
   // Keep the active tab visible inside the scrolling tab strip
-  useEffect(() => {
-    if (!open) return
-    const list = tabsWrapRef.current?.querySelector<HTMLElement>('[role="tablist"]')
-    const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (!list || !tab) return
-    const lr = list.getBoundingClientRect()
-    const tr = tab.getBoundingClientRect()
-    const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    if (tr.left < lr.left + 28) list.scrollBy({ left: tr.left - lr.left - 28, behavior })
-    else if (tr.right > lr.right - 28) list.scrollBy({ left: tr.right - lr.right + 28, behavior })
-  }, [open, activeTab])
+  useKeepSelectedTabVisible(tabsWrapRef, open, activeTab)
 
   // The panel element is shared by every tab: start each newly selected tab at its top
   useEffect(() => {

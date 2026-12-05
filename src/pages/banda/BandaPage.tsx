@@ -3,10 +3,11 @@
  * players it is shared with act as their character (money, hiring, upgrades) and never see the director's private part; the rest never
  * see it (the server answers 403). Spec: docs/banda/propuesta.md.
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
 import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Spinner, TabPanel, Tabs } from '../../components/ui'
+import { fadeEdge, useKeepSelectedTabVisible, useScrollFades } from '../../components/tabStripOverflow'
 import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
 import { formatMoneda, monedaImagen } from '../../lib/moneda'
 import { c, fs, page, radius, tone } from '../../theme'
@@ -52,6 +53,11 @@ export function BandaPage() {
   const [tab, setTab] = useState<Tab>('refugio')
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [pista, setPista] = useState<Pista | null>(null)
+  // Seven tabs do not fit in 680 px: the strip scrolls, fades the edge that hides tabs and keeps the selected one in view
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const conPestanas = b.carga === 'lista' && b.existe
+  const fades = useScrollFades(tabsRef, conPestanas)
+  useKeepSelectedTabVisible(tabsRef, conPestanas, tab)
 
   // A world without a crew sheet (Stormlight) has no such section
   if (!cfg.features.banda) return <Navigate to={`/campaigns/${campaignId}/home`} replace />
@@ -164,14 +170,18 @@ export function BandaPage() {
       />
 
       <div style={{ marginTop: 18 }}>
-        <Tabs<Tab>
-          idPrefix={ID_PREFIX}
-          ariaLabel="Secciones de la banda"
-          value={tab}
-          onChange={setTab}
-          stretch
-          tabs={TABS.filter((t) => t.id !== 'almacen' || !!catalogo.mercadoNegro).map((t) => ({ id: t.id, label: t.label, icon: <t.icon size={16} aria-hidden /> }))}
-        />
+        <div ref={tabsRef} style={{ position: 'relative' }}>
+          <Tabs<Tab>
+            idPrefix={ID_PREFIX}
+            ariaLabel="Secciones de la banda"
+            value={tab}
+            onChange={setTab}
+            stretch
+            tabs={TABS.filter((t) => t.id !== 'almacen' || !!catalogo.mercadoNegro).map((t) => ({ id: t.id, label: t.label, icon: <t.icon size={16} aria-hidden /> }))}
+          />
+          {fades.start && <span aria-hidden style={fadeEdge('left')} />}
+          {fades.end && <span aria-hidden style={fadeEdge('right')} />}
+        </div>
         <TabPanel idPrefix={ID_PREFIX} id={tab} style={{ paddingTop: 14 }}>
           {tab === 'refugio' && (
             <PanelRefugio

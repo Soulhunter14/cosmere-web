@@ -8,9 +8,10 @@ import { useState, type ReactNode } from 'react'
 import { Check, ClipboardList, Lock, Pencil, Plus, Search, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Badge, Button, Card, ConfirmDialog, Disclosure, EmptyState, ErrorMessage, IconButton, SectionTitle, Segmented } from '../../components/ui'
 import { c, font, fs, tone } from '../../theme'
-import { avisoCerrado, type Aviso, type AvisoPrivado, type BandaEstado, type BandaSecretos, type TipoAviso } from './estado'
+import { avisoCerrado, type Aviso, type AvisoPrivado, type BandaCalendario, type BandaEstado, type BandaSecretos, type TipoAviso } from './estado'
 import { aceptarAviso, borrarAviso, descartarAviso, publicarAviso, rechazarAviso, type OpBanda } from './operaciones'
-import { ESTADO_AVISO, TIPO_AVISO, VERDAD_RUMOR, semanasTexto, textoSuave, useEjecutar } from './etiquetas'
+import { ESTADO_AVISO, TIPO_AVISO, VERDAD_RUMOR, textoSuave, useEjecutar } from './etiquetas'
+import { diasTexto, nombreDia } from './calendario'
 import { AvisoSheet, CerrarAvisoSheet, PistaSheet } from './hojasCartel'
 
 interface Props {
@@ -47,7 +48,7 @@ export function PanelCartel({ banda, secretos, editable, puedeActuar, dinero, ap
   const privadoDe = (a: Aviso): AvisoPrivado | null => secretos?.cartel[a.id] ?? null
 
   const tarjeta = (a: Aviso, acciones: ReactNode) => (
-    <TarjetaAviso key={a.id} aviso={a} origen={origenDe(a)} privado={privadoDe(a)} dinero={dinero} acciones={acciones} />
+    <TarjetaAviso key={a.id} aviso={a} origen={origenDe(a)} privado={privadoDe(a)} calendario={banda.calendario} dinero={dinero} acciones={acciones} />
   )
   const editar = (a: Aviso, publicado: boolean) => (
     <IconButton label={`Editar ${a.titulo}`} onClick={() => setHoja({ tipo: 'aviso', aviso: a, publicado })}><Pencil size={18} aria-hidden /></IconButton>
@@ -171,6 +172,7 @@ export function PanelCartel({ banda, secretos, editable, puedeActuar, dinero, ap
           privado={hoja.aviso ? privadoDe(hoja.aviso) : null}
           publicado={hoja.publicado}
           contactos={banda.contactos}
+          calendario={banda.calendario}
           onClose={() => setHoja(null)}
           aplicar={aplicar}
         />
@@ -202,23 +204,31 @@ const CONFIRMACION: Record<Confirmacion['accion'], { titulo: (t: string) => stri
   borrar: { titulo: (t) => `¿Borrar «${t}»?`, mensaje: 'Desaparece del todo, también lo que solo ves tú.', boton: 'Borrar' },
 }
 
-/** Deadline of a notice, as the director's card says it (the players never see it) */
-function plazoDe(a: Aviso, privado: AvisoPrivado | null): { texto: string; alerta: boolean } | null {
-  if (avisoCerrado(a) || !privado || privado.semanasRestantes === null) return null
-  const n = privado.semanasRestantes
-  if (a.estado === 'aceptado') return n === 0 ? { texto: 'Fuera de plazo', alerta: true } : { texto: `Quedan ${semanasTexto(n)}`, alerta: false }
-  return { texto: `Caduca en ${semanasTexto(n)}`, alerta: n <= 1 }
+/**
+ * Deadline of an open notice, as its card says it: the director always sees it (with a lock when the players do not), a player only
+ * when the director shows it. The last day is open: it expires when the days pass beyond it
+ */
+function plazoDe(a: Aviso, privado: AvisoPrivado | null, cal: BandaCalendario): { texto: string; alerta: boolean; oculto: boolean } | null {
+  if (avisoCerrado(a)) return null
+  const dia = privado?.diaLimite ?? a.diaLimite
+  if (dia === null) return null
+  const oculto = a.diaLimite === null
+  const hoy = cal.dia
+  if (dia < hoy) return { texto: a.estado === 'aceptado' ? 'Fuera de plazo' : 'Caduca al pasar el día', alerta: true, oculto }
+  if (dia === hoy) return { texto: 'Último día: hoy', alerta: true, oculto }
+  return { texto: `Hasta el ${nombreDia(cal, dia)} día ${dia} · quedan ${diasTexto(dia - hoy + 1)}`, alerta: dia - hoy <= 1, oculto }
 }
 
-function TarjetaAviso({ aviso: a, origen, privado, dinero, acciones }: {
+function TarjetaAviso({ aviso: a, origen, privado, calendario, dinero, acciones }: {
   aviso: Aviso
   origen: string
   privado: AvisoPrivado | null
+  calendario: BandaCalendario
   dinero: (v: number) => string
   acciones: ReactNode
 }) {
   const tipo = TIPO_AVISO[a.tipo]
-  const plazo = plazoDe(a, privado)
+  const plazo = plazoDe(a, privado, calendario)
   const datos = [
     origen && `Lo ofrece: ${origen}`,
     a.lugar && `Lugar: ${a.lugar}`,
@@ -233,7 +243,7 @@ function TarjetaAviso({ aviso: a, origen, privado, dinero, acciones }: {
           {plazo && (
             <Badge tone={plazo.alerta ? 'rubi' : 'cuarzo'}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Lock size={11} aria-hidden /><span className="sr-only">Solo el director: </span>{plazo.texto}
+                {plazo.oculto && <><Lock size={11} aria-hidden /><span className="sr-only">Solo el director: </span></>}{plazo.texto}
               </span>
             </Badge>
           )}

@@ -22,9 +22,10 @@ import { enEra, textoEra } from '../../lib/banda/tipos'
 import { MAX_SUCESOS, nombreLote, nuevoId, type MejoraRefugio, type Mercancia, type SucesoTirado, type TrabajadorPrivado } from './estado'
 import type { SemanaSucesos } from './sucesos'
 import {
-  ErrorBanda, anotar, capacidadUsada, danarMejoras, nombreAviso, nombreMejora, pasarSemanasCartel, privadoDe, type CtxBanda, type DocBanda,
+  ErrorBanda, anotar, capacidadUsada, danarMejoras, nombreAviso, nombreMejora, caducarCartel, privadoDe, type CtxBanda, type DocBanda,
   type OpBanda,
 } from './operaciones'
+import { diasHastaLunes, eventosVistos, llevarCalendarioA, nombreDia, vencido } from './calendario'
 import {
   probabilidadAcumulada, probabilidadVenta, puntosDeLaBanda, tieneEscondite, tirarLote, type LineaPuntos, type ResultadoLote,
 } from './mercadoNegro'
@@ -66,6 +67,11 @@ export interface ResumenSemanas {
    * happen (private), and accepted ones that run out of time (they do not expire)
    */
   cartel: { caducados: { nombre: string; siCaduca: string }[]; fueraDePlazo: string[] }
+  /**
+   * The crew's calendar (docs/banda/propuesta-calendario.md): the weeks always end on a Monday, so they pass from today to the Monday
+   * after them; the events whose last day is left behind wait for the director (titles, his drafts included)
+   */
+  calendario: { antes: number; despues: number; vencen: string[] }
 }
 
 /** Rolls of the black market by lot id: one d100 per week (made by the page, see tirarD100) */
@@ -227,8 +233,14 @@ export function simularSemanas(
     }
   })
 
-  // ── Mission board: deadlines count down ──
-  const cartelSim = pasarSemanasCartel(doc, semanas, ctx)
+  // ── Calendar and mission board: the weeks end on a Monday; deadlines left behind run out ──
+  const cal = b0.calendario
+  const diaDespues = cal.dia + diasHastaLunes(cal, semanas)
+  const cartelSim = caducarCartel(doc, diaDespues, ctx)
+  const vistos = eventosVistos(b0, doc.secretos)
+  const resumenCalendario: ResumenSemanas['calendario'] = {
+    antes: cal.dia, despues: diaDespues, vencen: vistos.filter((v) => !vencido(v, cal.dia) && vencido(v, diaDespues)).map((v) => v.evento.titulo),
+  }
   const resumenCartel: ResumenSemanas['cartel'] = {
     caducados: cartelSim.caducados.map((a) => ({ nombre: nombreAviso(a), siCaduca: doc.secretos.cartel[a.id]?.siCaduca ?? '' })),
     fueraDePlazo: cartelSim.fueraDePlazo.map(nombreAviso),
@@ -240,7 +252,7 @@ export function simularSemanas(
     contexto: ctxDef && ctxDef.multiplicador !== 1 ? { nombre: ctxDef.nombre, multiplicador: ctxDef.multiplicador } : null,
     ingresos, mantenimiento, sueldos, obras, lealtad,
     previsionMercado, puntosMercado: enVenta.length ? puntosDeLaBanda(doc, cat) : [], sinEscondite: !escondite, mercado, notoriedadSube,
-    tesoreriaAntes, tesoreriaDespues, avisos, cartel: resumenCartel,
+    tesoreriaAntes, tesoreriaDespues, avisos, cartel: resumenCartel, calendario: resumenCalendario,
   }
 
   // ── The sheet after it ──
@@ -253,7 +265,8 @@ export function simularSemanas(
   const notoriedad = notoriedadSube ? b0.notoriedad + 1 : b0.notoriedad
   let banda = anotar({ ...b0, refugios, almacen, notoriedad, escasez: contextoId, tesoreria: tesoreriaDespues }, ctx, {
     tipo: 'semanas', actor: { tipo: 'director', nombre: ctx.autor }, dinero: redondear(tesoreriaDespues - tesoreriaAntes),
-    motivo: `${semanas === 1 ? 'Pasa 1 semana' : `Pasan ${semanas} semanas`}${resumen.contexto ? ` (${resumen.contexto.nombre})` : ''}${partes.length ? `: ${partes.join(' · ')}` : ''}`,
+    motivo: `${semanas === 1 ? 'Pasa 1 semana' : `Pasan ${semanas} semanas`}, hasta el ${nombreDia(cal, diaDespues)} día ${diaDespues}`
+      + `${resumen.contexto ? ` (${resumen.contexto.nombre})` : ''}${partes.length ? `: ${partes.join(' · ')}` : ''}`,
   })
   for (const o of obras.filter((x) => x.termina)) {
     banda = anotar(banda, ctx, { tipo: 'mejora', objetivo: o.mejora, motivo: `${o.reparacion ? 'Reparada' : 'Obra terminada'}: ${o.mejora} en ${o.refugio}` })
@@ -276,7 +289,7 @@ export function simularSemanas(
     }
   }
   if (notoriedadSube) banda = anotar(banda, ctx, { tipo: 'notoriedad', cantidad: 1, motivo: 'Un soplo en el mercado negro' })
-  return { resumen, doc: pasarSemanasCartel({ banda, secretos: { ...doc.secretos, trabajadores: privados } }, semanas, ctx).doc }
+  return { resumen, doc: llevarCalendarioA({ banda, secretos: { ...doc.secretos, trabajadores: privados } }, diaDespues, ctx) }
 }
 
 /** What the events dice said while these weeks passed (only when the director rolls them) */

@@ -23,6 +23,7 @@ import {
 import type { DecisionSuceso } from './estado'
 import type { CtxBanda, DocBanda, OpBanda } from './operaciones'
 import { conSigno, textoSuave, tonoProbabilidad, useEjecutar } from './etiquetas'
+import { fechaTexto } from './calendario'
 
 const titulo = { fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, color: c.text } as const
 
@@ -259,6 +260,21 @@ export function SemanasSheet({ onClose, doc, catalogo, era, crearCtx, dinero, ap
                     </li>
                   ))}
                 </ul>
+              )}
+            </section>
+
+            <section>
+              <h3 style={{ ...titulo, marginBottom: 6 }}>Calendario</h3>
+              <p style={{ fontSize: fs.sm, color: c.text, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {fechaTexto(doc.banda.calendario, resumen.calendario.antes)}
+                <ArrowRight size={15} aria-hidden style={{ color: c.subtle }} />
+                <strong>{fechaTexto(doc.banda.calendario, resumen.calendario.despues)}</strong>
+              </p>
+              <p style={{ ...textoSuave, fontSize: fs.xs }}>Las semanas siempre terminan en lunes.</p>
+              {resumen.calendario.vencen.length > 0 && (
+                <p style={{ ...textoSuave, marginTop: 4 }}>
+                  Vencen (decides en el calendario): {resumen.calendario.vencen.join(', ')}
+                </p>
               )}
             </section>
 

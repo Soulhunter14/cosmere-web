@@ -5,7 +5,8 @@
 import { useState } from 'react'
 import { Button, ErrorMessage, Field, Input, Segmented, Select, Sheet, Switch, Textarea } from '../../components/ui'
 import { c, fs } from '../../theme'
-import { nuevoId, type Aviso, type AvisoPrivado, type Contacto, type TipoAviso, type VerdadRumor } from './estado'
+import { nuevoId, type Aviso, type AvisoPrivado, type BandaCalendario, type Contacto, type TipoAviso, type VerdadRumor } from './estado'
+import { cuando, nombreDia } from './calendario'
 import {
   anadirPista, cerrarAviso, editarAviso, guardarBorrador, publicarAviso, type DatosAviso, type DatosPrivadosAviso, type OpBanda,
 } from './operaciones'
@@ -21,12 +22,14 @@ const textoImporte = (v: number | null) => (v === null ? '' : String(v).replace(
  * Writes a notice. A new one or a draft can be saved as a draft or published; a published one (or in progress) is only corrected.
  * `aviso` null = new
  */
-export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, aplicar }: {
+export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, onClose, aplicar }: {
   aviso: Aviso | null
   privado: AvisoPrivado | null
   /** It is already on the board (it is corrected, not published again) */
   publicado: boolean
   contactos: Contacto[]
+  /** The crew's calendar: the deadline is one of its days */
+  calendario: BandaCalendario
   onClose: () => void
   aplicar: (op: OpBanda) => void
 }) {
@@ -40,7 +43,8 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, apli
   const [recompensa, setRecompensa] = useState(aviso?.recompensa ?? '')
   const [pago, setPago] = useState(textoImporte(aviso?.pago ?? null))
   const [obligatorio, setObligatorio] = useState(aviso?.obligatorio ?? false)
-  const [plazo, setPlazo] = useState(privado?.semanasRestantes != null ? String(privado.semanasRestantes) : '')
+  const [plazo, setPlazo] = useState(privado?.diaLimite != null ? String(privado.diaLimite) : '')
+  const [plazoVisible, setPlazoVisible] = useState(aviso?.diaLimite != null)
   const [verdad, setVerdad] = useState<VerdadRumor | null>(privado?.verdad ?? null)
   const [notas, setNotas] = useState(privado?.notas ?? '')
   const [siCaduca, setSiCaduca] = useState(privado?.siCaduca ?? '')
@@ -48,10 +52,10 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, apli
 
   const datos = (): DatosAviso => {
     const importe = leerCantidad(pago)
-    const semanas = plazo.trim() ? Number(plazo) : null
+    const dia = plazo.trim() ? Number(plazo) : null
     return {
       tipo, titulo, texto, origenContacto, origenTexto, lugar, recompensa, pago: Number.isNaN(importe) ? null : importe, obligatorio,
-      semanasRestantes: semanas === null || Number.isNaN(semanas) ? null : semanas,
+      diaLimite: dia === null || Number.isNaN(dia) ? null : dia, plazoVisible,
     }
   }
   const priv = (): DatosPrivadosAviso => ({ verdad, notas, siCaduca })
@@ -125,15 +129,35 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, apli
         </label>
 
         <div style={{ display: 'grid', gap: 14, paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
-          <p style={{ fontSize: fs.sm, color: c.muted }}>Solo tú (nunca llega a los jugadores):</p>
-          <Field label="Plazo (semanas)" hint="«Pasar semanas» lo descuenta; si un aviso del cartel llega a 0, caduca. Vacío: sin plazo.">
+          <Field
+            label="Último día del plazo"
+            hint={`Un día del calendario de la banda: hoy es el ${nombreDia(calendario, calendario.dia)} día ${calendario.dia}. Cuando pasa ese día, si nadie lo ha aceptado, caduca. Vacío: sin plazo.`}
+          >
             <Input
               inputMode="numeric"
               value={plazo}
-              onChange={(e) => setPlazo(e.target.value.replace(/\D/g, '').slice(0, 3))}
-              placeholder="2"
+              onChange={(e) => setPlazo(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder={String(calendario.dia + 7)}
             />
           </Field>
+          {plazo.trim() && Number(plazo) >= 1 && (
+            <p style={{ fontSize: fs.xs, color: c.muted, marginTop: -8 }}>
+              El {nombreDia(calendario, Number(plazo))}, {cuando(Number(plazo), calendario.dia)}.
+            </p>
+          )}
+          {plazo.trim() && (
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <span style={{ display: 'grid', gap: 2 }}>
+                <span style={{ fontSize: fs.base, color: c.text }}>Los jugadores ven el plazo</span>
+                <span style={{ fontSize: fs.xs, color: c.muted }}>Si no, solo lo sabes tú y el aviso caduca sin avisar.</span>
+              </span>
+              <Switch checked={plazoVisible} onChange={() => setPlazoVisible((v) => !v)} label="Los jugadores ven el plazo" />
+            </label>
+          )}
+        </div>
+
+        <div style={{ display: 'grid', gap: 14, paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
+          <p style={{ fontSize: fs.sm, color: c.muted }}>Solo tú (nunca llega a los jugadores):</p>
           {tipo === 'rumor' && (
             <div>
               <p style={etiqueta}>¿Es verdad?</p>
@@ -152,7 +176,7 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, onClose, apli
           <Field label="Notas" hint="Qué hay detrás, la recompensa real…">
             <Textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} />
           </Field>
-          <Field label="Si caduca o lo rechazan" hint="Te lo recuerda «Pasar semanas» cuando caduque.">
+          <Field label="Si caduca o lo rechazan" hint="Te lo recuerdan «Pasar días» y «Pasar semanas» cuando caduque.">
             <Textarea value={siCaduca} onChange={(e) => setSiCaduca(e.target.value)} rows={2} />
           </Field>
         </div>

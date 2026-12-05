@@ -9,12 +9,14 @@
  * first version move to the private part (`necesitaMigrar`). A document with a higher `version` than `VERSION_BANDA` opens read-only.
  * Version 2 added the crew's goals (`metas`) and organization upgrades (`mejorasOrganizacion`); version 3, the goals' harm while active
  * (`perjuicio`) and revealed reward (`recompensa`); version 4, each milestone's harm until it is met (`HitoMeta.perjuicio`); version 5,
- * notices the players cannot reject (`Aviso.obligatorio`). An older app would drop them on saving, so it opens a newer sheet read-only.
+ * notices the players cannot reject (`Aviso.obligatorio`); version 6, the crew's calendar (`calendario`, docs/banda/propuesta-calendario.md)
+ * and notice deadlines as a calendar day (`diaLimite`) instead of weeks. An older app would drop them on saving, so it opens a newer sheet
+ * read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 5
+export const VERSION_BANDA = 6
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -194,6 +196,11 @@ export interface Aviso {
   pago: number | null
   /** The crew cannot turn it down (our rule): the players only accept it; the director can still withdraw it */
   obligatorio: boolean
+  /**
+   * Last calendar day of its deadline, when the director shows it to the players (a copy of `AvisoPrivado.diaLimite`); null = they do
+   * not see any deadline
+   */
+  diaLimite: number | null
   estado: EstadoAviso
   /** What the crew has found out, in order */
   pistas: string[]
@@ -214,8 +221,11 @@ export interface AvisoPrivado {
   notas: string
   /** What happens if it expires or the crew rejects it; shown to the director when it does */
   siCaduca: string
-  /** Weeks left before it expires, only the director knows them; null = no deadline. «Pasar semanas» counts them down */
-  semanasRestantes: number | null
+  /**
+   * Last calendar day it is open (`BandaCalendario.dia`); null = no deadline. When the days pass beyond it, a published notice expires
+   * and one in progress is «Fuera de plazo». Only the director knows it, unless he shows it (`Aviso.diaLimite`)
+   */
+  diaLimite: number | null
 }
 
 export type EstadoMeta = 'activa' | 'concluida' | 'abandonada'
@@ -290,7 +300,7 @@ export interface MejoraOrganizacion {
 }
 
 export type TipoMovimiento = 'tesoreria' | 'notoriedad' | 'reputacion' | 'escala' | 'banda' | 'refugio' | 'mejora'
-  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'meta' | 'nota'
+  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'meta' | 'nota' | 'calendario'
 
 export interface Movimiento {
   id: string
@@ -311,7 +321,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 5
+  version: 6
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -340,10 +350,76 @@ export interface BandaEstado {
   escasez: string | null
   /** The crew's goals: the active ones (at most as many as its scale) and the closed ones, newest first */
   metas: MetaBanda[]
+  /** In-game time: the day the story is on and the events the players see (docs/banda/propuesta-calendario.md) */
+  calendario: BandaCalendario
   /** Organization upgrades the crew has, in the order it got them */
   mejorasOrganizacion: MejoraOrganizacion[]
   /** Most recent first, at most MAX_REGISTRO */
   registro: Movimiento[]
+}
+
+// ─── Calendar (docs/banda/propuesta-calendario.md) ─────────────────────────
+
+/** Part of the day an event happens in: two events on the same day and part overlap */
+export type MomentoDia = 'manana' | 'tarde' | 'anochecer' | 'noche'
+/** pendiente → cumplido (it happened, or the crew made it) | perdido (it passed, nobody went) | cambiado (it became something else) */
+export type EstadoEvento = 'pendiente' | 'cumplido' | 'perdido' | 'cambiado'
+/** What an event belongs to, seen by everyone who sees the event (a mission of the GM screen is private: EventoPrivado.mision) */
+export type EnlaceEvento = { tipo: 'aviso'; id: string } | { tipo: 'meta'; id: string }
+
+/**
+ * Something that happens on the crew's calendar: one day (`desde` = `hasta`), a window of days, or a day that repeats every `cadaDias`
+ * days from `desde` («the cart leaves every Thursday»). Days count from 1, the first day of the calendar
+ */
+export interface EventoCalendario {
+  id: string
+  titulo: string
+  /** What the players read */
+  texto: string
+  desde: number
+  /** Last day: a one-day event has `hasta` = `desde`; a repeating one only uses `desde` */
+  hasta: number
+  momento: MomentoDia | null
+  /** It repeats every so many days from `desde` (7 = every week, on the same weekday); null = it does not repeat */
+  cadaDias: number | null
+  enlace: EnlaceEvento | null
+  estado: EstadoEvento
+  /** How it ended («Se fueron sin papeles»), seen by everyone who sees the event */
+  desenlace: string
+  /** ISO dates */
+  creadoEn: string
+  cerradoEn: string | null
+}
+
+/** The director's part of an event, in BandaSecretos.calendario.privados under the same id */
+export interface EventoPrivado {
+  notas: string
+  /** What happens when it passes without the crew */
+  siCaduca: string
+  /** How it can change (a second chance, another version of the mission) */
+  siCambia: string
+  /** The real last day, when it is not the one the players were told (Vash says day 7 and comes on day 6); null = `hasta` */
+  hastaReal: number | null
+  /** Group of a mission of the GM screen (`# Grupo` of its scenes, in the reserve or in the session): the screen shows the deadline there */
+  mision: string
+}
+
+/** The public part of the calendar */
+export interface BandaCalendario {
+  /** The day the story is on (1 = the first one); only the director moves it */
+  dia: number
+  /** Weekday of day 1: 0 = lunes … 6 = domingo («Pasar semanas» always ends on a Monday) */
+  inicioSemana: number
+  /** Published events: the players with access see them */
+  eventos: EventoCalendario[]
+}
+
+/** The director's part of the calendar */
+export interface SecretosCalendario {
+  /** Events the players do not see (yet) */
+  borradores: EventoCalendario[]
+  /** Event id → its private part (drafts and published events) */
+  privados: Record<string, EventoPrivado>
 }
 
 /** A reputation the director showed to the players */
@@ -410,6 +486,7 @@ export interface BandaSecretos {
   borradores: Aviso[]
   /** Goal id → the reward it will give, hidden from the players until the goal is concluded */
   recompensasMetas: Record<string, RecompensaMeta>
+  calendario: SecretosCalendario
 }
 
 /** Whether the stored sheet exists: version 0 on the server = never saved */
@@ -433,8 +510,12 @@ const RELACIONES = ['hostil', 'tensa', 'neutral', 'aliada', 'leal'] as const
 const PAPELES = ['contacto', 'patrocinador', 'companero'] as const
 const TIPOS_MOVIMIENTO = [
   'tesoreria', 'notoriedad', 'reputacion', 'escala', 'banda', 'refugio', 'mejora', 'trabajador', 'contacto', 'semanas', 'almacen', 'mercado',
-  'cartel', 'meta', 'nota',
+  'cartel', 'meta', 'nota', 'calendario',
 ] as const
+const MOMENTOS = ['manana', 'tarde', 'anochecer', 'noche'] as const
+const ESTADOS_EVENTO = ['pendiente', 'cumplido', 'perdido', 'cambiado'] as const
+/** Closed events the calendar keeps (the pending ones are always kept) */
+export const MAX_HISTORIAL_CALENDARIO = 150
 const ESTADOS_META = ['activa', 'concluida', 'abandonada'] as const
 const TIPOS_RECOMPENSA = ['mejora-refugio', 'mejora-organizacion', 'otra'] as const
 const TIPOS_AVISO = ['encargo', 'rumor', 'amenaza'] as const
@@ -724,8 +805,19 @@ function recortarAlmacen(lotes: Mercancia[]): Mercancia[] {
 /** The notice left the board's open part: fulfilled, failed, rejected, expired or withdrawn */
 export const avisoCerrado = (a: Pick<Aviso, 'estado'>) => a.estado !== 'publicado' && a.estado !== 'aceptado'
 
-/** Weeks left of a deadline (≥ 0), or null */
+/** Weeks left of a deadline (≥ 0), or null: how sheets before version 6 kept it */
 const semanasPlazo = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : null)
+/** A calendar day (≥ 0: 0 = already past on day 1), or null */
+const diaONull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : null)
+/**
+ * The deadline of a notice as a calendar day: the stored day or, in a sheet before version 6, the weeks it had left counted from day 1
+ * (it expired once that many weeks had passed: after day 7 × weeks)
+ */
+const diaLimiteDe = (r: Record<string, unknown>): number | null => {
+  if ('diaLimite' in r) return diaONull(r.diaLimite)
+  const semanas = semanasPlazo(r.semanasRestantes)
+  return semanas === null ? null : semanas * 7
+}
 
 export function normalizarAviso(v: unknown): Aviso {
   const r = obj(v)
@@ -740,6 +832,7 @@ export function normalizarAviso(v: unknown): Aviso {
     recompensa: str(r.recompensa),
     pago: importe(r.pago),
     obligatorio: r.obligatorio === true,
+    diaLimite: diaONull(r.diaLimite),
     estado: uno(r.estado, ESTADOS_AVISO, 'publicado'),
     pistas: arr(r.pistas).filter((p): p is string => typeof p === 'string' && !!p),
     publicadoEn: str(r.publicadoEn, new Date().toISOString()),
@@ -753,7 +846,7 @@ function normalizarAvisoPrivado(v: unknown): AvisoPrivado {
   const r = obj(v)
   return {
     verdad: VERDADES.includes(r.verdad as VerdadRumor) ? (r.verdad as VerdadRumor) : null, notas: str(r.notas), siCaduca: str(r.siCaduca),
-    semanasRestantes: semanasPlazo(r.semanasRestantes),
+    diaLimite: diaLimiteDe(r),
   }
 }
 
@@ -809,6 +902,7 @@ export function normalizarBanda(raw: unknown): BandaEstado {
     cartel: recortarCartel(arr(r.cartel).map(normalizarAviso)),
     escasez: strONull(r.escasez),
     metas: arr(r.metas).map(normalizarMeta),
+    calendario: normalizarCalendario(r.calendario),
     mejorasOrganizacion: arr(r.mejorasOrganizacion).map(normalizarMejoraOrganizacion),
     registro: arr(r.registro).map(normalizarMovimiento).slice(0, MAX_REGISTRO),
   }
@@ -833,8 +927,9 @@ export function normalizarSecretos(raw: unknown, rawEstado?: unknown): BandaSecr
   for (const a of arr(viejo.cartel).map(obj)) {
     const id = str(a.id)
     const semanas = semanasPlazo(a.semanasRestantes)
-    if (id && semanas !== null && !('semanasRestantes' in obj(obj(r.cartel)[id]))) {
-      cartel[id] = { ...(cartel[id] ?? normalizarAvisoPrivado({})), semanasRestantes: semanas }
+    const guardado = obj(obj(r.cartel)[id])
+    if (id && semanas !== null && !('semanasRestantes' in guardado) && !('diaLimite' in guardado)) {
+      cartel[id] = { ...(cartel[id] ?? normalizarAvisoPrivado({})), diaLimite: semanas * 7 }
     }
   }
   for (const t of arr(obj(rawEstado).trabajadores).map(obj)) {
@@ -856,7 +951,63 @@ export function normalizarSecretos(raw: unknown, rawEstado?: unknown): BandaSecr
     // A draft has no public state yet: it is always saved as 'publicado' (what it becomes when published)
     borradores: arr(r.borradores).map(normalizarAviso).map((a) => ({ ...a, estado: 'publicado' as const })),
     recompensasMetas,
+    calendario: normalizarSecretosCalendario(r.calendario),
   }
+}
+
+/** A pending event: what the calendar shows ahead */
+export const eventoAbierto = (e: Pick<EventoCalendario, 'estado'>) => e.estado === 'pendiente'
+
+export function normalizarEvento(v: unknown): EventoCalendario {
+  const r = obj(v)
+  const desde = Math.max(1, Math.round(num(r.desde, 1)))
+  const cada = num(r.cadaDias, 0)
+  const enlace = obj(r.enlace)
+  return {
+    id: conId(r),
+    titulo: str(r.titulo, 'Evento'),
+    texto: str(r.texto),
+    desde,
+    hasta: Math.max(desde, Math.round(num(r.hasta, desde))),
+    momento: MOMENTOS.includes(r.momento as MomentoDia) ? (r.momento as MomentoDia) : null,
+    cadaDias: cada >= 1 ? Math.min(365, Math.round(cada)) : null,
+    enlace: (enlace.tipo === 'aviso' || enlace.tipo === 'meta') && typeof enlace.id === 'string' && enlace.id
+      ? { tipo: enlace.tipo, id: enlace.id }
+      : null,
+    estado: uno(r.estado, ESTADOS_EVENTO, 'pendiente'),
+    desenlace: str(r.desenlace),
+    creadoEn: str(r.creadoEn, new Date(0).toISOString()),
+    cerradoEn: strONull(r.cerradoEn),
+  }
+}
+
+function normalizarEventoPrivado(v: unknown): EventoPrivado {
+  const r = obj(v)
+  return { notas: str(r.notas), siCaduca: str(r.siCaduca), siCambia: str(r.siCambia), hastaReal: diaONull(r.hastaReal), mision: str(r.mision) }
+}
+
+/** Every pending event, and the MAX_HISTORIAL_CALENDARIO closed ones that closed last */
+export function recortarEventos(eventos: EventoCalendario[]): EventoCalendario[] {
+  const cerrados = eventos.filter((e) => !eventoAbierto(e))
+  if (cerrados.length <= MAX_HISTORIAL_CALENDARIO) return eventos
+  const quedan = new Set([...cerrados].sort((a, b) => (b.cerradoEn ?? '').localeCompare(a.cerradoEn ?? '')).slice(0, MAX_HISTORIAL_CALENDARIO).map((e) => e.id))
+  return eventos.filter((e) => eventoAbierto(e) || quedan.has(e.id))
+}
+
+export function normalizarCalendario(v: unknown): BandaCalendario {
+  const r = obj(v)
+  return {
+    dia: Math.max(1, Math.round(num(r.dia, 1))),
+    inicioSemana: entre(Math.round(num(r.inicioSemana, 0)), 0, 6),
+    eventos: recortarEventos(arr(r.eventos).map(normalizarEvento)),
+  }
+}
+
+function normalizarSecretosCalendario(v: unknown): SecretosCalendario {
+  const r = obj(v)
+  const privados: Record<string, EventoPrivado> = {}
+  for (const [k, x] of Object.entries(obj(r.privados))) privados[k] = normalizarEventoPrivado(x)
+  return { borradores: arr(r.borradores).map(normalizarEvento).map((e) => ({ ...e, estado: 'pendiente' as const })), privados }
 }
 
 function normalizarSuceso(v: unknown): SucesoTirado {
@@ -891,7 +1042,7 @@ export const necesitaMigrar = (raw: unknown): boolean =>
 /** An empty private part, for whoever cannot read the real one (a player) */
 export const secretosVacios = (): BandaSecretos => ({
   version: 1, notas: '', secretos: {}, trabajadores: {}, semanasSinSuceso: 0, sucesos: [], reputacion: {}, faccionesPropias: [], visibilidad: {}, registro: [],
-  cartel: {}, borradores: [], recompensasMetas: {},
+  cartel: {}, borradores: [], recompensasMetas: {}, calendario: { borradores: [], privados: {} },
 })
 
 /** Version of the stored document: a newer app saved it, so this one must not overwrite it */

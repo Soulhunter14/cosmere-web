@@ -20,7 +20,7 @@ Y0, PASO = 440, 132             # primera tabla y distancia entre tablas
 RY0, RY1 = 1100, 1440           # rampa de carros
 TY0, TY1 = 1895, 2010           # salida a las tenerías
 AY0, AY1 = 2250, 2370           # el arco del viejo canal
-FX0, FX1 = 560, 690             # escalera del foso
+FX0, FX1 = 575, 675             # la puerta del foso, escondida bajo el arco tras una pila de jaulas
 SXC = 775                       # centro de la escalera de bajada (la que trae la franja «muelle»)
 
 
@@ -52,7 +52,6 @@ m.sombra((CL, CT, CL + 26, ALTO), 120)
 m.sombra((CR - 14, CT, CR, ALTO), 70)
 m.rampa((CL - MURO, RY0, CL - MURO + 104, RY1), pie='abajo', muro='izq')
 m.escalera((CR - 116, TY0, CR + 40, TY1), pie='izq')                  # sube hacia la derecha, atraviesa el muro
-m.escalera((FX0, AY0 - 120, FX1, AY0 + 30), pie='abajo', a_negro=True)  # al foso de perros, bajo el arco
 m.puente(AY0, AY1, sobre=(CL - MURO, CR + MURO), penumbra=(CL, AY1, CR, ALTO))
 
 # ---- los puestos: dos hileras
@@ -87,6 +86,12 @@ m.perro((860, 2190), (822, 2205))
 for (x, y) in ((640, 2075), (905, 2150), (740, 2190), (1010, 2215), (450, 2095)):
     m.gallina(x, y)
 m.paja((CL + 30, 2040, CR - 30, AY0 - 6))
+# la entrada al foso no se ve desde el mercado: una puerta de tablas en la sombra del arco, tapada por jaulas vacías apiladas
+m.madera([(FX0, AY0 - 16), (FX1, AY0 - 16), (FX1, AY0 + 4), (FX0, AY0 + 4)])
+m.pluma.rect(FX0, AY0 - 16, FX1, AY0 + 4, grosor=2.4)
+for (x, y) in ((FX0 - 6, AY0 - 44), (FX0 + 50, AY0 - 40), (FX1 + 4, AY0 - 46), (FX0 + 22, AY0 - 78), (FX1 - 22, AY0 - 80)):
+    m.jaula(x, y, giro=random.uniform(-0.12, 0.12), w=56, h=36, vacia=True)
+m.persona(FX1 + 52, AY0 - 30, giro=3.4)                                # uno de Brannoc, sentado junto a las jaulas
 for (x, y) in ((1262, TY0 + 34), (1336, TY0 + 40), (1296, TY1 - 30)):
     m.tina(x, y)
 m.piel(1360, TY1 - 52)
@@ -110,7 +115,6 @@ m.texto(CR - 150, TY1 + 8, 'subida')
 m.rotulo('Al callejón', (CR + MURO + W) // 2, TY1 + 14, tam=34)
 m.rotulo('de las tenerías', (CR + MURO + W) // 2, TY1 + 52, tam=34, mayuscula=False)
 m.rotulo('Arco del viejo canal', (CL + CR) // 2 + 130, AY0 + 40, tam=38)
-m.texto(FX1 + 18, AY0 - 62, 'al foso de perros')
 
 gx, gy = (PASILLO_IZQ + PASILLO_DER) / 2, 900                         # los guardias pasean en bucle por el pasillo
 pan, amul, viejo, lenero = pos[('izq', 2)], pos[('izq', 0)], pos[('der', 9)], pos[('der', 10)]
@@ -121,7 +125,7 @@ m.punto(amul.x + 66, amul.y, 'Amuletos de latón «contra la bruma»')
 m.punto(viejo.x - 66, viejo.y, 'El viejo que barre su tabla')
 m.punto(lenero.x - 70, lenero.y + 14, 'El leñero: la marca de ceniza', r=31)
 m.punto(700, 2140, 'El arco de los animales')
-m.punto(FX0 - 44, AY0 - 50, 'El foso de perros y el apostador')
+m.punto(FX0 - 56, AY0 - 50, 'La puerta del foso, escondida tras las jaulas')
 
 # ---- quién está dónde (solo en la variante de posiciones)
 IZQ, DER = CL - MURO - 14, CR + MURO + 14                             # dónde empiezan los rótulos, sobre los tejados
@@ -133,7 +137,7 @@ m.ficha(gx + 30, gy - 68, 'G', 'rojo', rotulo='LOS GUARDIAS', sub='pasean comien
 m.ficha(viejo.x + 74, viejo.y, 'V', 'claro', rotulo='EL VIEJO', sub='barre su tabla', rotulo_en=(DER, viejo.y - 26))
 m.ficha(lenero.x + 74, lenero.y + 8, 'L', 'gris', rotulo='EL LEÑERO', sub='ata haces, no mira', rotulo_en=(DER, lenero.y - 22))
 m.ficha(pan.x - 74, pan.y, 'P', 'claro', rotulo='LA DEL PAN', sub='regala mendrugos', rotulo_en=(IZQ, pan.y - 26), alinea='der')
-m.ficha(FX0 - 44, AY0 - 116, 'A', 'gris', rotulo='EL APOSTADOR', sub='tablilla en mano', rotulo_en=(IZQ, AY0 - 140), alinea='der')
+m.ficha(FX0 - 56, AY0 - 116, 'A', 'gris', rotulo='EL APOSTADOR', sub='tablilla en mano', rotulo_en=(IZQ, AY0 - 140), alinea='der')
 
 salida = sys.argv[1] if len(sys.argv) > 1 else str(RAIZ / 'public/maps/legado/mercado-surcos.webp')
 variante = sys.argv[2] if len(sys.argv) > 2 else str(RAIZ / 'public/maps/legado/mercado-surcos-posiciones.webp')

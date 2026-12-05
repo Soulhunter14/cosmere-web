@@ -5,7 +5,7 @@
  */
 import { useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Users, Warehouse } from 'lucide-react'
+import { ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
 import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Spinner, TabPanel, Tabs } from '../../components/ui'
 import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
 import { formatMoneda, monedaImagen } from '../../lib/moneda'
@@ -19,14 +19,17 @@ import { PanelCartel } from './PanelCartel'
 import { PanelAlmacen } from './PanelAlmacen'
 import { PanelTrabajadores } from './PanelTrabajadores'
 import { PanelContactos } from './PanelContactos'
+import { PanelMetas } from './PanelMetas'
 import { PanelRegistro } from './PanelRegistro'
 import { guardarNotasSecretas } from './operaciones'
 import { textoSuave } from './etiquetas'
 
-type Tab = 'refugio' | 'cartel' | 'almacen' | 'trabajadores' | 'contactos' | 'registro'
+type Tab = 'refugio' | 'metas' | 'cartel' | 'almacen' | 'trabajadores' | 'contactos' | 'registro'
 
 const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
   { id: 'refugio', label: 'Refugio', icon: Warehouse },
+  // The crew's goals and organization upgrades (docs/banda/propuesta-metas.md)
+  { id: 'metas', label: 'Metas', icon: Target },
   // The mission board (docs/banda/propuesta-cartel-misiones.md)
   { id: 'cartel', label: 'Cartel', icon: ClipboardList },
   // Only in a world with a black market (CatalogoBanda.mercadoNegro)
@@ -175,6 +178,9 @@ export function BandaPage() {
               banda={banda} secretos={secretos} catalogo={catalogo} era={b.era} editable={b.editable} puedeActuar={b.puedeActuar}
               actores={b.actores} dinero={dinero} aplicar={b.aplicar}
             />
+          )}
+          {tab === 'metas' && (
+            <PanelMetas banda={banda} catalogo={catalogo} era={b.era} editable={b.editable} actores={b.actores} aplicar={b.aplicar} />
           )}
           {tab === 'cartel' && (
             <PanelCartel

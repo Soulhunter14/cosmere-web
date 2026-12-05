@@ -89,6 +89,60 @@ export const CATALOGO_BANDA_MISTBORN: CatalogoBanda = {
     texto: 'Un patrocinador es un PNJ que te da apoyo, recursos o consejo que no tendrías a tu alcance, a cambio de cierta lealtad. Su respaldo abre puertas, pero espera resultados: si no le compensa lo que le traes, puede retirarte la ayuda o incluso delatarte. Mientras persigas metas que le convengan te deja usar sus recursos, y te pone más a tu disposición cuanto más sube tu rango. Suele dar dos cosas: una bonificación propia y, donde llega su influencia y cuando le parezca posible y oportuno, comodidades de viaje y alojamiento para ti y tus compañeros (confortable con rango 1, lujoso con 2, aristocrático con 3, y aristocrático con atenciones a medida con 4 o más). Si domina uno de tus poderes alománticos o feruquímicos, puede hacer de mentor durante el reposo en lugar de darte esos beneficios.',
   },
 
+  // Cap. 8, «Metas y recompensas de organización» and «Mejoras de organización» (L.297-298 / PDF 303-304): the «Metas» tab
+  reglasMetas: [
+    {
+      titulo: 'Metas de banda', origen: 'oficial', cita: `${ORGANIZACIONES} › Metas y recompensas de organización`,
+      texto: 'Una organización crece a base de metas que sus líderes reparten entre los miembros. Quien la lidera escoge qué meta se persigue y se la encarga a un personaje, que la suma a sus propias metas; si la DJ está de acuerdo, puede encargársela a varios para que trabajen juntos. Cuántas metas de organización pueden ir en marcha a la vez lo marca la escala: tantas como su valor. Igual que las personales, lo normal es que den un paso (un hito) cada sesión; la DJ acelera o frena ese ritmo según pida la historia. Al concluirla, el premio no es para quien la llevaba: es la organización la que gana una mejora.',
+      casero: 'La banda la lideran los PJ y deciden qué metas persigue, pero en la app es el director quien las crea, las asigna, marca los hitos y las concluye. Cada meta tiene sus propios hitos con nombre (tres, salvo que se diga otra cosa), que se cumplen en cualquier orden.',
+    },
+    {
+      titulo: 'Mejoras de organización', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,
+      texto: 'Al concluir una meta de organización, quien la lidera escoge una mejora de la lista. Cada una se puede escoger una sola vez por organización, salvo que diga lo contrario. Si quien lidera es un PJ, puede pactar con la DJ una mejora hecha a medida, que represente algo nuevo que la organización gana o algo que amplía.',
+    },
+  ],
+  mejorasOrganizacion: [
+    {
+      id: 'equipo-avanzado', nombre: 'Equipo avanzado', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,
+      descripcion: 'La organización se hace con herramientas o material que le sirven para lo suyo.',
+      efecto: 'Recibe uno o varios objetos que necesita para salir adelante, incluso de los que solo se ganan como recompensa, mientras el rango que exigen no pase de la escala de la organización.',
+      casero: 'Apunta en el detalle qué objetos son.',
+    },
+    {
+      id: 'heroes-del-pueblo', nombre: 'Héroes del pueblo', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,
+      descripcion: 'La gente de la calle aprecia a la organización y se pone de su parte.',
+      efecto: 'Donde la organización tiene presencia, sus miembros pueden contar con comida, con un techo (alojamiento modesto) y con que los vecinos los escondan de las autoridades cuando haga falta.',
+    },
+    {
+      id: 'reclutamiento', nombre: 'Reclutamiento', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,
+      descripcion: 'La organización ha crecido: mucha gente nueva se ha sumado a ella.',
+      efecto: 'La escala de la organización sube 1. Se puede escoger hasta cuatro veces, sin pasar nunca la escala máxima que permite el rango de quien la lidera.',
+      casero: 'En esta banda no cuenta el tope del rango: la escala sube hasta 4. La app la sube al concluir la meta.',
+      vecesMax: 4, aplicacion: 'escala',
+    },
+    {
+      id: 'red-de-contactos', nombre: 'Red de contactos ampliada', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,
+      descripcion: 'La organización sabe a quién llamar cuando hace falta un experto con prisas.',
+      efecto: 'Una vez por sesión, uno o varios miembros pueden pedir la ayuda de un experto. Se elige a un miembro, que durante la semana siguiente tiene a su lado un compañero Especialista que escoge el grupo (ver «Compañeros»).',
+      unaVezPorSesion: true,
+    },
+    {
+      id: 'red-de-transporte', nombre: 'Red de transporte', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,
+      descripcion: {
+        era1: 'Tiene a su servicio barcos y barcazas.',
+        era2: 'Tiene a su servicio barcos, trenes o incluso una aeronave.',
+      },
+      efecto: 'Sus miembros pueden llevar gente y mercancías de un sitio a otro de los que controla, deprisa y sin riesgo.',
+    },
+    {
+      id: 'refugio', nombre: 'Refugio', origen: 'oficial', cita: `${ORGANIZACIONES} › Mejoras de organización`,
+      descripcion: 'La organización tiene un sitio donde acoger a sus miembros.',
+      efecto: 'Consigue un refugio nuevo (ver «Refugios») o suma una mejora a uno que ya tenga.',
+      casero: 'La app pone gratis la mejora que elijas en el refugio que elijas, con sus semanas de obra o ya hecha. Si es un refugio nuevo, créalo después en la pestaña Refugio.',
+      aplicacion: 'refugio',
+    },
+  ],
+
   // Cap. 8, «Organizaciones»: the crew is an organization led by the PCs; its type gives these perks
   tiposOrganizacion: [
     {

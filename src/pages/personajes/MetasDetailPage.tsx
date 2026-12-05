@@ -1,4 +1,4 @@
-import { Fragment, useId, useState, type CSSProperties } from 'react'
+import { Fragment, Suspense, lazy, useId, useState, type CSSProperties } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Target, Check, Trash2, ChevronDown, Flag, Trophy, Sprout, CircleX, type LucideIcon } from 'lucide-react'
@@ -11,6 +11,10 @@ import { CharacterHero } from '../../components/CharacterHero'
 import { MuerteBanner } from '../../components/PersonajeMuerto'
 import { heroPill, onGem, onGemSoft } from '../../lib/hero'
 import { buttonReset, c, eyebrow, font, fs, numeral, pill, radius, shadow, titleText, tone, type ToneName } from '../../theme'
+import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
+
+/** The crew's goals this character carries (worlds with a crew sheet): lazy, it reads the crew sheet */
+const MetasDeBandaPersonaje = lazy(() => import('../banda/MetasDeBandaPersonaje'))
 
 /* Text on the CharacterHero gradient (see components/CharacterHero.tsx: ≥ 7:1 on every palette) */
 const HERO_TEXT = onGem
@@ -376,6 +380,11 @@ export function MetasDetailPage() {
   const [showConcluidas, setShowConcluidas] = useState(false)
   const [completados, setCompletados] = useState<Record<number, PoderCompleto[]>>({})
   const qc = useQueryClient()
+  // The crew sheet: the director always reaches it; a player only when the director shared it
+  const { features } = useWorldConfig()
+  const isGm = useCampaignStore((s) => s.isGm)
+  const bandaVisible = useCampaignStore((s) => s.currentCampaign?.bandaVisible)
+  const conBanda = !!features.banda && (isGm || !!bandaVisible)
 
   const { data: metas = [], isLoading: metasLoading } = useQuery({
     queryKey: ['metas', cId, charId],
@@ -513,6 +522,12 @@ export function MetasDetailPage() {
             )}
           </div>
         </section>
+
+        {conBanda && (
+          <Suspense fallback={null}>
+            <MetasDeBandaPersonaje campaignId={cId} characterId={charId} />
+          </Suspense>
+        )}
 
         {/* Concluded metas */}
         {concluidas.length > 0 && (

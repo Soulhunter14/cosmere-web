@@ -50,6 +50,7 @@ export const MISTBORN: WorldConfig = {
     banda: true,
     creacionGuiada: true,
     caminoInicial: true,
+    jugadorEligeCaminosANivel0: true,
     pericias: true,
     comprobacionNivel1: true,
   },

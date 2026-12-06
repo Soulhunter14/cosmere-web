@@ -131,6 +131,11 @@ export interface WorldConfig {
     creacionGuiada: boolean
     /** The sheet marks which of the two paths (heroic, Investida) the character started from and lets the director switch it («Camino inicial», Mistborn) */
     caminoInicial: boolean
+    /**
+     * The owner of a level-0 sheet chooses their heroic path (edit mode) and their starting path (immediate save), not only the director
+     * (session 1 «Terminar la ficha», Mistborn). From level 1 on, only the director. The API checks it too (`IWorldRules.JugadorEligeCaminos`)
+     */
+    jugadorEligeCaminosANivel0: boolean
     /** The sheet shows and edits expertises («Pericias», in Trasfondo); the creation session's come with «Aplicar a la ficha» */
     pericias: boolean
     /** «Comprobar fichas de nivel 1» in the Grupo panel of the director's screen: every step of character creation checked on each sheet (Mistborn) */

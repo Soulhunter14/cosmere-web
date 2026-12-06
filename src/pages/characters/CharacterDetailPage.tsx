@@ -865,6 +865,9 @@ export function CharacterDetailPage() {
   // A dead character changes no more: nobody edits it, and what only the director changes is closed too (`gmActivo`)
   const canEdit = (isGm || isOwner) && !muerto
   const gmActivo = isGm && !muerto
+  // Who chooses the heroic path and the starting path: the director, and the owner while the saved sheet is level 0 when the world allows it
+  // (Mistborn, session 1). The level is the saved one, as the server checks it
+  const eligeCaminos = gmActivo || (cfg.features.jugadorEligeCaminosANivel0 && isOwner && !muerto && char.level === 0)
 
   // «Artes metálicas» (T30): whoever has a path or powers sees the tab, and the director always does, because «Añadir poder» lives there and a
   // character with neither (a human who gets a spike) would have no way to receive it. If the tab goes away under the user (the powers were
@@ -1149,8 +1152,9 @@ export function CharacterDetailPage() {
               const invDef = caminoInv?.caminos.find((p) => p.id === f[caminoInv.field])
               const pathTone = path ? toneFrom(path.color) : undefined
               const invTone = invDef ? toneFrom(invDef.color) : undefined
-              // «Camino inicial» (features.caminoInicial): the path the character started from, marked on its card and switched by the
-              // director outside edit mode with an immediate save. The server keeps it consistent with the paths the character has
+              // «Camino inicial» (features.caminoInicial): the path the character started from, marked on its card and switched outside
+              // edit mode with an immediate save by the director, or by the owner of a level-0 sheet (`eligeCaminos`). The server keeps it
+              // consistent with the paths the character has
               const conInicial = cfg.features.caminoInicial
               const inicial = conInicial ? f.caminoInicial : ''
               const etiquetaInv = caminoInv ? caminoInv.label.replace(/^camino de /i, '') : ''
@@ -1190,7 +1194,7 @@ export function CharacterDetailPage() {
                       t={pathTone}
                       tag={inicial === 'heroico' ? 'Inicial' : undefined}
                       media={<IconBox t={pathTone}><HeroicPathIcon id={path?.id} size={20} /></IconBox>}
-                      onPick={editing && isGm ? () => setPicker('heroico') : undefined}
+                      onPick={editing && eligeCaminos ? () => setPicker('heroico') : undefined}
                     />
                     {caminoInv && (
                       <IdentityItem
@@ -1220,8 +1224,8 @@ export function CharacterDetailPage() {
                       </div>
                     )}
                   </div>
-                  {/* Which of the two paths the character started from: the director switches it (immediate save, outside edit mode, like
-                      the metalborn path); everyone else reads it. With one path the choice is that path, or still «sin elegir». With a
+                  {/* Which of the two paths the character started from: the director, or the owner of a level-0 sheet, switches it
+                      (immediate save, outside edit mode, like the metalborn path); everyone else reads it. With one path the choice is that path, or still «sin elegir». With a
                       metalborn path the switch goes through its flow (caminoMetalFlujo): the main talent moves in or out of the list and
                       the free degree of its starting skill goes up or down; with only a heroic path there is nothing else to move */}
                   {conInicial && opcionesInicial.length > 0 && (
@@ -1231,7 +1235,7 @@ export function CharacterDetailPage() {
                         size="sm"
                         stretch={false}
                         ariaLabel="Camino inicial"
-                        options={opcionesInicial.map((o) => ({ ...o, disabled: !gmActivo || editing || identidadMutation.isPending || caminoOcupado }))}
+                        options={opcionesInicial.map((o) => ({ ...o, disabled: !eligeCaminos || editing || identidadMutation.isPending || caminoOcupado }))}
                         value={inicial}
                         onChange={(v) => {
                           const caminoInicial = v === 'metal' ? 'metal' : 'heroico'

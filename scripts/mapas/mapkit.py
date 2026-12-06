@@ -823,12 +823,14 @@ class Mapa:
                     ld.text((px, (ty + dy) * K), texto, font=f, fill=col)
         return Image.alpha_composite(base.convert('RGBA'), capa.resize((W, H), Image.LANCZOS)).convert('RGB')
 
-    def guardar(self, ruta, posiciones=None, mesa=None, calidad=88):
+    def guardar(self, ruta=None, posiciones=None, mesa=None, calidad=88):
         """Escribe el mapa (.webp). Con `posiciones`, escribe además la variante con las fichas; con `mesa`, la variante para
-        los jugadores: el mismo arte sin rótulos, flechas, puntos, leyenda ni fichas. Llamar una sola vez."""
+        los jugadores: el mismo arte sin rótulos, flechas, puntos, leyenda ni fichas. Llamar una sola vez. Sin `ruta` solo escribe
+        las variantes: sirve para un segundo `Mapa` igual pero sin lo que los jugadores no deben ver, del que solo se quiere la mesa."""
         base = self._componer()
-        base.save(ruta, quality=calidad, method=6)
-        print('mapa', base.size, ruta)
+        if ruta:
+            base.save(ruta, quality=calidad, method=6)
+            print('mapa', base.size, ruta)
         if mesa:
             self._sin_rotulos.save(mesa, quality=calidad, method=6)
             print('mesa', self._sin_rotulos.size, mesa)

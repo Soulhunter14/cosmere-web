@@ -17,6 +17,7 @@ import { buildRollLabel, rollCombat, type CombatRollResult } from '../../utils/d
 import { buttonReset, c, eyebrow, font, fs, numeral, pill, radius, shadow, tone, type Tone } from '../../theme'
 import type { EstadoDef } from '../../worlds/types'
 import { guardarPreferencia, leerPreferencia, useCatalogo, usePantalla } from './contexto'
+import { useBandaEscena } from './bandaEscena'
 import { useMostrarEnMesa } from './useMesa'
 import { enemigosOcultos } from './mesa'
 import {
@@ -62,6 +63,7 @@ const pendientesDe = (e: Encuentro) => e.combatientes.filter((x) => !x.derrotado
 
 export function PanelEncuentro() {
   const { cId, estado, actualizar, ultimoDiario } = usePantalla()
+  const bandaEscena = useBandaEscena()
   const cfg = useWorldConfig()
   const enc = encuentroEnPantalla(estado)
   const [anadiendo, setAnadiendo] = useState(false)
@@ -123,6 +125,8 @@ export function PanelEncuentro() {
   const escenaPendiente = escena && !estado.marcas[claveEscenaPropia(escena.id)] ? escena : undefined
 
   const terminar = () => {
+    // The scene is played now: the crew and contacts it writes go to La banda
+    if (escenaPendiente && marcarJugada) bandaEscena.alJugar(escenaPendiente.md)
     actualizar((b) => {
       cerrarEncuentro(b, enc.id, ultimoDiario)
       if (escenaPendiente && marcarJugada && !b.marcas[claveEscenaPropia(escenaPendiente.id)]) {

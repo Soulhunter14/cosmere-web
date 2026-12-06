@@ -20,6 +20,7 @@ import { FASE_INFO, type PantallaEstado } from './estado'
 import { hora } from './exportar'
 import { PanelEscena, PanelLibro } from './PanelEscena'
 import { PanelEncuentro } from './PanelEncuentro'
+import { BandaEscenaProvider } from './BandaDeEscena'
 import { PanelGrupo } from './PanelGrupo'
 import { PanelTiradas } from './PanelTiradas'
 import { PanelBitacora } from './PanelBitacora'
@@ -104,7 +105,9 @@ export function PantallaPage() {
 
   return (
     <PantallaProvider cId={cId} inicial={data}>
-      <Pantalla />
+      <BandaEscenaProvider>
+        <Pantalla />
+      </BandaEscenaProvider>
     </PantallaProvider>
   )
 }

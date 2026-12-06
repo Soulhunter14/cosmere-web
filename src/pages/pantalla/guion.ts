@@ -12,6 +12,7 @@ import {
   type EscenaPropia, type ImagenEscena, type PantallaEstado, type ProgresoEmpeno, type TipoEscena,
 } from './estado'
 import { cantidadDe, enemigosDeTexto } from './adversarios'
+import type { PapelContacto, Relacion } from '../banda/estado'
 import {
   CLAVES_CALENDARIO, calendarioPorDefecto, leerCalendarioMision, type CalendarioMision, type ClaveCalendario, type LineasCalendario,
 } from './calendarioMision'
@@ -70,6 +71,13 @@ export interface EscenaGuion {
   aviso: string
   /** Events the scene can put on the crew's calendar (`evento:` lines). Spec: docs/pantalla-director/guion-formato.md «Eventos de una escena» */
   eventos: EventoEscena[]
+  /**
+   * The crew the scene founds when it is marked as played (`banda:` line); null = none. Spec: docs/pantalla-director/guion-formato.md
+   * «La banda y los contactos de una escena»
+   */
+  banda: BandaEscena | null
+  /** Contacts the scene gives the crew when it is marked as played (`contacto:` lines) */
+  contactos: ContactoEscena[]
   /** Text before the first `###` section */
   cuerpo: Bloque[]
   secciones: Seccion[]
@@ -85,6 +93,33 @@ export interface EventoEscena {
   calendario: CalendarioMision
   /** The crew's contact it goes with, as written ('' = none) */
   contacto: string
+}
+
+/**
+ * The crew a scene founds: `banda: La banda de la barcaza · refugio: La barcaza (Barcaza) · meta: Una nueva banda, un nuevo escondrijo ·
+ * hitos: Conseguir materiales, Un sitio para la obra, Reparar · visible: todos`. Only applied when the campaign has no crew yet
+ */
+export interface BandaEscena {
+  nombre: string
+  /** Main refuge: its name and its type as written (matched against the world's catalog when applied); null = none */
+  refugio: { nombre: string; tipo: string } | null
+  /** First goal, with its milestones in order; null = none */
+  meta: { titulo: string; hitos: string[] } | null
+  /** `visible: todos`: shared with every player of the campaign when it is born; otherwise only the director sees it */
+  visibleTodos: boolean
+  /** Parts the screen does not understand */
+  dudas: string[]
+}
+
+/** A contact a scene gives the crew: `contacto: Hijos de la Ceniza · relación: neutral · notas: …` (not added twice: same name, folded) */
+export interface ContactoEscena {
+  nombre: string
+  relacion: Relacion
+  papel: PapelContacto
+  beneficio: string
+  notas: string
+  /** Parts the screen does not understand */
+  dudas: string[]
 }
 
 /** An option of a decision: what it says and what it gives («**Atributo** +1 Fuerza · **Camino** Guerrero · **Metal** Peltre») */
@@ -132,7 +167,7 @@ const TIPOS: Record<string, TipoEscena> = {
 }
 
 const CLAVES_META = [
-  'tipo', 'grupo', 'apartado', 'fuente', 'enemigos', 'empeno', 'contadores', 'contador', 'imagen', 'imagenes', 'decide', 'mision', 'aviso', 'evento',
+  'tipo', 'grupo', 'apartado', 'fuente', 'enemigos', 'empeno', 'contadores', 'contador', 'imagen', 'imagenes', 'decide', 'mision', 'aviso', 'evento', 'banda', 'contacto',
   ...CLAVES_CALENDARIO,
 ] as const
 const esClaveCalendario = (k: string): k is ClaveCalendario => (CLAVES_CALENDARIO as readonly string[]).includes(k)
@@ -156,6 +191,69 @@ function eventoDeMeta(v: string): EventoEscena | null {
   const calendario = leerCalendarioMision(lineas) ?? calendarioPorDefecto()
   return { titulo, calendario: { ...calendario, dudas: [...calendario.dudas, ...dudas] }, contacto }
 }
+/** «clave: valor» parts of a line split on «·»; a part after `notas:` (or `beneficio:`) with no known key belongs to that text */
+const RE_PARTE = /^([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\s*:\s*(.*)$/
+const partesDe = (v: string) => v.split(/\s+·\s+/).map((s) => s.trim())
+const listaDe = (v: string) => v.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
+
+const RELACIONES: readonly Relacion[] = ['hostil', 'tensa', 'neutral', 'aliada', 'leal']
+const PAPELES: readonly PapelContacto[] = ['contacto', 'patrocinador', 'companero']
+
+/** «La banda de la barcaza · refugio: La barcaza (Barcaza) · meta: … · hitos: A, B, C · visible: todos» → the crew to found */
+function bandaDeMeta(v: string): BandaEscena | null {
+  const [nombre, ...partes] = partesDe(v)
+  if (!nombre) return null
+  const b: BandaEscena = { nombre, refugio: null, meta: null, visibleTodos: false, dudas: [] }
+  let hitos: string[] = []
+  for (const p of partes) {
+    const m = RE_PARTE.exec(p)
+    const k = m ? normalizar(m[1]) : ''
+    const valor = m ? m[2].trim() : ''
+    if (k === 'refugio' && valor) {
+      const t = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(valor)
+      b.refugio = t ? { nombre: t[1].trim() || t[2].trim(), tipo: t[2].trim() } : { nombre: valor, tipo: '' }
+      if (!t) b.dudas.push(`refugio: «${valor}» no dice el tipo entre paréntesis`)
+    } else if (k === 'meta' && valor) b.meta = { titulo: valor, hitos: [] }
+    else if (k === 'hitos') hitos = listaDe(valor)
+    else if (k === 'visible') {
+      const quien = normalizar(valor)
+      if (quien === 'todos') b.visibleTodos = true
+      else if (quien !== 'director') b.dudas.push(`visible: «${valor}» (vale «todos» o «director»)`)
+    } else if (p) b.dudas.push(p)
+  }
+  if (b.meta) {
+    b.meta.hitos = hitos
+    if (!hitos.length) b.dudas.push(`la meta «${b.meta.titulo}» no tiene hitos (hitos: A, B, C): no se crea`)
+  } else if (hitos.length) b.dudas.push('hitos sin meta: no se crean')
+  return b
+}
+
+/** «Hijos de la Ceniza · relación: neutral · notas: …» → the contact to add */
+function contactoDeMeta(v: string): ContactoEscena | null {
+  const [nombre, ...partes] = partesDe(v)
+  if (!nombre) return null
+  const k: ContactoEscena = { nombre, relacion: 'neutral', papel: 'contacto', beneficio: '', notas: '', dudas: [] }
+  let texto: 'beneficio' | 'notas' | null = null
+  for (const p of partes) {
+    const m = RE_PARTE.exec(p)
+    const clave = m ? normalizar(m[1]) : ''
+    const valor = m ? m[2].trim() : ''
+    if (clave === 'relacion' || clave === 'papel') {
+      texto = null
+      const x = normalizar(valor)
+      if (clave === 'relacion' && (RELACIONES as readonly string[]).includes(x)) k.relacion = x as Relacion
+      else if (clave === 'papel' && (PAPELES as readonly string[]).includes(x)) k.papel = x as PapelContacto
+      else if (clave === 'papel') k.dudas.push(`papel: «${valor}» (vale contacto, patrocinador o compañero)`)
+      else k.dudas.push(`relación: «${valor}» (vale ${RELACIONES.join(', ')})`)
+    } else if (clave === 'beneficio' || clave === 'notas') {
+      texto = clave
+      k[clave] = valor
+    } else if (texto && p) k[texto] = `${k[texto]} · ${p}`
+    else if (p) k.dudas.push(p)
+  }
+  return k
+}
+
 type ClaveMeta = (typeof CLAVES_META)[number]
 const RE_META = /^([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\s*:\s*(.*)$/
 const claveMeta = (linea: string): [ClaveMeta, string] | null => {
@@ -270,7 +368,7 @@ function leerEscenaSinCache(md: string): EscenaGuion {
 
   const e: EscenaGuion = {
     titulo, tipo: 'narrative', grupo: '', apartado: '', fuente: '', enemigos: [], empeno: null, contadores: [], imagenes: [], decide: '', misiones: [],
-    calendario: null, aviso: '', eventos: [], cuerpo: [], secciones: [],
+    calendario: null, aviso: '', eventos: [], banda: null, contactos: [], cuerpo: [], secciones: [],
   }
   const calendario: LineasCalendario = {}
   // Metadata: «clave: valor» lines right under the title
@@ -293,6 +391,10 @@ function leerEscenaSinCache(md: string): EscenaGuion {
     else if (k === 'evento') {
       const ev = eventoDeMeta(v)
       if (ev && !e.eventos.some((x) => normalizar(x.titulo) === normalizar(ev.titulo))) e.eventos.push(ev)
+    } else if (k === 'banda') e.banda ??= bandaDeMeta(v)
+    else if (k === 'contacto') {
+      const kn = contactoDeMeta(v)
+      if (kn && !e.contactos.some((x) => normalizar(x.nombre) === normalizar(kn.nombre))) e.contactos.push(kn)
     } else {
       const img = imagenDeMeta(v)
       if (img) e.imagenes.push(img)
@@ -681,6 +783,14 @@ export const FORMATO_GUION = `Formato del guion (Markdown):
   \`evento:\` Título · clave: valor · …, con las claves del calendario y \`contacto:\` (el contacto de la banda con el que va). Cuenta
   desde el día en que se añade: sin \`empieza:\` es ese día; con \`repite:\` no acaba; sin ella dura un día. Ejemplo:
   \`evento: La sastrería Velstane · repite: los estes · contacto: Hijos de la Ceniza\`
+- La banda y los contactos de una escena (opcional, herramienta del director: solo si los pide): bajo el título de la escena; se
+  aplican solos al marcar la escena como jugada, sin repetir nada. \`banda:\` Nombre · refugio: Nombre (Tipo de refugio) · meta:
+  Título · hitos: A, B, C · visible: todos (o director, por defecto) crea la banda, con su refugio principal y su primera meta, si la
+  campaña aún no tiene. Una línea por contacto: \`contacto:\` Nombre · relación: hostil | tensa | neutral (por defecto) | aliada | leal
+  · papel: contacto (por defecto) | patrocinador | compañero · beneficio: … · notas: …  (no se añade si la banda ya tiene uno con ese
+  nombre). Ejemplo:
+  \`banda: La banda de la barcaza · refugio: La barcaza (Barcaza) · meta: Una nueva banda, un nuevo escondrijo · hitos: Conseguir materiales, Un sitio para la obra, Reparar · visible: todos\`
+  \`contacto: Hijos de la Ceniza · notas: Canal fijo: la sastrería Velstane, cada estes por la tarde\`
 - Cuerpo de la escena: párrafos para el director; las líneas que empiezan por \`> \` son el texto para leer en voz alta.
 - Secciones \`### …\` con viñetas \`- \`. La pantalla da función a estas:
   - \`### Pruebas\`: \`- **Habilidad CD 14**: para qué sirve. Éxito: … Fallo: …\` o, si es enfrentada,

@@ -33,6 +33,8 @@ import { devolverAReserva, escenasDeMision, meterEnReserva, misionEnSesion, type
 import { HojaReserva } from './PanelReserva'
 import { MisionesEscena } from './MisionesEscena'
 import { EventosEscena } from './EventosEscena'
+import { BandaDeEscena } from './BandaDeEscena'
+import { useBandaEscena } from './bandaEscena'
 import { DecisionGuion } from './DecisionGuion'
 import { DialogoTerminarSesion } from './SesionCreacion'
 import { useAccionesSesionCreacion } from './sesionCreacionAcciones'
@@ -443,6 +445,7 @@ function DetalleGuion({
   vecinas: EscenaPropia[]
 }) {
   const { estado, actualizar, ultimoDiario } = usePantalla()
+  const bandaEscena = useBandaEscena()
   const { irA } = usePaneles()
   // With every scene played, the session ends from here (the creation session included)
   const acc = useAccionesSesionCreacion()
@@ -478,6 +481,8 @@ function DetalleGuion({
   }
   /** The table moves on: this scene is played (or skipped, with `omitir`) and the next one becomes the current one */
   const pasarALaSiguiente = (omitir = false) => {
+    // Played (not skipped) for the first time: the crew and contacts it writes go to La banda
+    if (!omitir && !jugada) bandaEscena.alJugar(esc.md)
     actualizar((b) => {
       if (!b.marcas[clave]) {
         cerrarEscena(b, esc.id, true, omitir)
@@ -559,6 +564,7 @@ function DetalleGuion({
       {e.enemigos.length > 0 && <EnemigosEscena esc={esc} e={e} />}
       {e.misiones.length > 0 && <MisionesEscena misiones={e.misiones} />}
       {e.eventos.length > 0 && <EventosEscena eventos={e.eventos} />}
+      {(e.banda || e.contactos.length > 0) && <BandaDeEscena e={e} />}
 
       <nav aria-label="Escenas vecinas" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
         <Button size="sm" variant="ghost" icon={<ChevronLeft size={16} aria-hidden />} disabled={!anterior} onClick={() => anterior && ir(anterior.id)}>

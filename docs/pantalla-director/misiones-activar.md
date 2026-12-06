@@ -1,12 +1,35 @@
-# Activar una misión desde una escena, y la Reserva con todo relacionado
+# Añadir una misión al panel de la banda desde una escena, y la Reserva con todo relacionado
 
-Diseño aprobado por Xavi el 5 dic 2026. Hay dos partes:
+Diseño aprobado por Xavi el 5 dic 2026 y cambiado el 6 dic 2026 (ver «Cambio del 6 dic 2026»). Hay dos partes:
 
 - **Desde una escena.** Una escena de la sesión declara las misiones secundarias que puede abrir. Mientras se juega, un botón
-  **«Activar misión»** hace tres cosas: publica la misión en el Cartel de La banda, la enlaza con el hito de una meta y, si la
-  misión está en la Reserva, añade sus escenas a la sesión.
-- **Desde la Reserva.** Cada misión muestra su estado y todo lo que tiene relacionado: el aviso del Cartel, el hito, los eventos
-  del calendario y sus escenas.
+  **«Añadir al panel de la banda»** publica la misión en el Cartel de La banda y la enlaza con el hito de una meta. **No toca
+  las escenas de la sesión**: el director las pasa a mano desde la Reserva.
+- **Desde la Reserva.** Cada misión muestra su estado y todo lo que tiene relacionado: si está en el panel de la banda y si está
+  **aceptada** o **pendiente de aceptar**, el hito, los eventos del calendario y sus escenas.
+
+### Cambio del 6 dic 2026
+
+Palabras de Xavi: «La opción que quiero no es activar misión sino añadirla al panel de la banda». Y: «Seré yo quien manualmente
+añada esas escenas desde la reserva (pero en la reserva sí que quiero que se muestren las misiones que tiene elegidas en el panel
+y el estado aceptadas o pendiente de aceptar)».
+
+- El botón «Activar misión» pasa a ser **«Añadir al panel de la banda»**. Si el aviso ya está en el Cartel, el botón lo dice
+  (**«En el panel · pendiente de aceptar»** o **«En el panel · aceptada»**) y la hoja ya no crea nada: solo deja aceptarla o
+  cambiar el hito.
+- La hoja **ya no añade escenas a la sesión** ni ofrece «Ir a la escena».
+- La hoja siempre publica: un aviso nuevo, el borrador si lo hay, o reconoce el que ya existe. Ya no hay interruptor «Publicar».
+- **«La banda ya la acepta» viene desmarcado**: lo normal es que quede pendiente de aceptar y se acepte en el Cartel.
+- La bitácora anota **«Misión en el Cartel»** («<grupo> (pendiente de aceptar)» o «(aceptada)») solo cuando se publica algo.
+- En la Reserva, la fila del aviso pasa a llamarse **«Panel de la banda»**, con su estado aparte del de las escenas:
+  - «Aceptada»;
+  - «Pendiente de aceptar»;
+  - «Borrador sin publicar»;
+  - «No está en el panel»;
+  - o cómo se cerró.
+- Los estados «En curso» y «En el Cartel» de §3 se llaman ahora **«Aceptada»** y **«Pendiente de aceptar»**.
+
+Las tareas T3, T4 y T7 de abajo describen la versión del 5 dic. Donde chocan con este apartado, manda este.
 
 No hay cambios en la API ni migraciones: la pantalla y la banda son documentos JSON.
 
@@ -20,10 +43,10 @@ No hay cambios en la API ni migraciones: la pantalla y la banda son documentos J
 | 2 | **El gancho es una línea de metadatos `mision:`** debajo del título de la escena, una por misión y repetible, como `imagen:`. El valor es el grupo de la misión. |
 | 3 | El gancho es **una herramienta del director**: no es una prueba, ni una decisión, ni una marca, y los jugadores no lo ven. Aun así, una escena de sesión solo lo lleva si Xavi lo aprueba (la regla de «solo narración»). |
 | 4 | El bloque **«Misiones de esta escena»** se ve **siempre** en la escena, no solo cuando es la escena actual, y lleva un botón por misión. |
-| 5 | Activar abre una hoja de confirmación. **«La banda ya la acepta»** viene marcado por defecto: el aviso queda «En curso». Si se desmarca, solo se publica. |
+| 5 | «Añadir al panel de la banda» abre una hoja de confirmación. **«La banda ya la acepta»** viene desmarcado: el aviso queda pendiente de aceptar. Si se marca, queda aceptado («En curso» en el Cartel). (Hasta el 6 dic venía marcado.) |
 | 6 | El aviso guarda la misión en su **parte privada** (`AvisoPrivado.mision`). El hito al que sirve es **público** (`Aviso.hito`): los jugadores ven «Hito de la meta …». |
 | 7 | **El estado de una misión no se guarda: se calcula** a partir de su aviso y de dónde están sus escenas. |
-| 8 | Activar aplica primero el cambio de la banda, que se valida en el momento, y después el de la pantalla. Si la banda no lo admite, no se toca nada. Si después falla el guardado de la banda en el servidor, la hoja lo dice y se puede volver a activar sin duplicar nada: encuentra el aviso que ya hay y las escenas que ya están en la sesión. |
+| 8 | La hoja aplica primero el cambio de la banda, que se valida en el momento, y después la nota de la bitácora. Si la banda no lo admite, no se toca nada. Si después falla el guardado de la banda en el servidor, la hoja lo dice y se puede repetir sin duplicar nada: encuentra el aviso que ya hay. |
 
 ## 2. Formato (`docs/pantalla-director/guion-formato.md` y `FORMATO_GUION`)
 
@@ -36,7 +59,7 @@ mision: Mercado · Lo que se vende bajo el latón
 
 - **Clave:** `mision` (también vale `misión`). Una línea por misión. El valor es el `# Grupo` de la misión tal como está escrito
   en su guion.
-- **Si la misión no está en la Reserva** (no se ha preparado), el botón solo publica el aviso.
+- El botón nunca toca las escenas: esté o no la misión en la Reserva, solo publica el aviso.
 
 ## 3. Estado de una misión (calculado)
 
@@ -49,8 +72,11 @@ Una misión puede tener tres fuentes. El estado se decide con la primera regla q
 2. **Jugada.** Todas sus escenas están jugadas u omitidas, o archivadas en sesiones anteriores, y ninguna sigue en la sesión ni en
    la reserva.
 3. **En la sesión.** Alguna de sus escenas está en `escenasPropias`.
-4. **En curso.** El aviso está aceptado.
-5. **En el Cartel.** El aviso está publicado.
+4. **Aceptada.** El aviso está aceptado.
+5. **Pendiente de aceptar.** El aviso está publicado.
+
+En la Reserva, la fila **«Panel de la banda»** dice el estado del aviso aparte (`estadoEnPanel` en `mision.ts`), porque «En la
+sesión» tapa si la banda la aceptó. Cuando el estado sale solo del aviso (reglas 1, 4 y 5), la Reserva no repite la etiqueta.
 6. **En la reserva.** Sus escenas están en la reserva, o solo tiene un borrador de aviso.
 
 Las tres fuentes son:

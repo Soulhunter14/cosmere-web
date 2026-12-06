@@ -144,7 +144,7 @@ export function devolverAReserva(b: PantallaEstado, id: string, nuevoId: () => s
   return m.escenas.length
 }
 
-/** Where the scenes of a mission are now (by its group): what «Activar misión» and the reserve show about it */
+/** Where the scenes of a mission are now (by its group): what «Añadir al panel de la banda» and the reserve show about it */
 export interface SituacionMision {
   /** In the reserve, in its order */
   enReserva: EscenaPropia[]

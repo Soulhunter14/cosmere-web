@@ -5,6 +5,7 @@
 import type { ToneName } from '../../theme'
 import type { BandaEstado, BandaSecretos } from '../banda/estado'
 import { claveMision, type AvisoMision } from '../banda/misiones'
+import { ESTADO_AVISO } from '../banda/etiquetas'
 import type { SituacionMision } from './reserva'
 
 export type EstadoMision = 'cumplida' | 'fallida' | 'caducada' | 'jugada' | 'omitida' | 'en-sesion' | 'en-curso' | 'en-cartel' | 'en-reserva' | 'sin-preparar'
@@ -16,8 +17,8 @@ export const ESTADO_MISION: Record<EstadoMision, { label: string; tono: ToneName
   jugada: { label: 'Jugada', tono: 'esmeralda' },
   omitida: { label: 'Omitida', tono: 'cuarzo' },
   'en-sesion': { label: 'En la sesión', tono: 'zafiro' },
-  'en-curso': { label: 'En curso', tono: 'amatista' },
-  'en-cartel': { label: 'En el Cartel', tono: 'topacio' },
+  'en-curso': { label: 'Aceptada', tono: 'amatista' },
+  'en-cartel': { label: 'Pendiente de aceptar', tono: 'topacio' },
   'en-reserva': { label: 'En la reserva', tono: 'gold' },
   'sin-preparar': { label: 'Sin preparar', tono: 'cuarzo' },
 }
@@ -36,6 +37,18 @@ export function estadoMision(s: SituacionMision, aviso: AvisoMision | null): Est
   if (a?.estado === 'publicado') return 'en-cartel'
   if (s.enReserva.length > 0 || aviso?.borrador) return 'en-reserva'
   return 'sin-preparar'
+}
+
+/**
+ * Where a mission stands on the crew's board («el panel de la banda»), apart from where its scenes are: accepted, waiting for the crew
+ * to accept it, a draft not yet published, not there, or how its notice closed
+ */
+export function estadoEnPanel(am: AvisoMision | null): { label: string; tono: ToneName } {
+  if (!am) return { label: 'No está en el panel', tono: 'cuarzo' }
+  if (am.borrador) return { label: 'Borrador sin publicar', tono: 'cuarzo' }
+  if (am.aviso.estado === 'aceptado') return ESTADO_MISION['en-curso']
+  if (am.aviso.estado === 'publicado') return ESTADO_MISION['en-cartel']
+  return ESTADO_AVISO[am.aviso.estado]
 }
 
 /** «Barcaza · Reparar» → «Reparar»: the title a new notice starts with */

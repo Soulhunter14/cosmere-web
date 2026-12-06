@@ -67,6 +67,34 @@ export const mesDeNombre = (m: CalendarioMundo | null | undefined, texto: string
 /** «12 de Primer Mes» */
 export const textoFecha = (f: FechaLibro, m: CalendarioMundo) => `${f.dia} de ${m.meses[f.mes] ?? '?'}`
 
+/** «Primer Mes del 1023 IF» */
+export const textoMes = (f: FechaLibro, m: CalendarioMundo) => `${m.meses[f.mes] ?? '?'} del ${f.anio} ${m.sufijoAnio}`
+
+/** The book month a day falls in, as the calendar's month view shows it */
+export interface MesVista {
+  /** Its date on the 1st of the month */
+  fecha: FechaLibro
+  /** Calendar days of its first and last day (the first may be before day 1) */
+  primero: number
+  ultimo: number
+  /** First and last day of the grid: whole weeks, from the first weekday to the last */
+  desde: number
+  hasta: number
+  semanas: number
+}
+
+/** The book month of a calendar day; null without the world's calendar or the date of day 1 */
+export function mesDelDia(cal: CalVista, dia: number): MesVista | null {
+  const f = fechaDelDia(cal, dia)
+  const m = cal.mundo
+  if (!f || !m) return null
+  const primero = dia - (f.dia - 1)
+  const ultimo = primero + m.diasMes - 1
+  const desde = primero - diaSemana(cal, primero)
+  const hasta = ultimo + (6 - diaSemana(cal, ultimo))
+  return { fecha: { ...f, dia: 1 }, primero, ultimo, desde, hasta, semanas: (hasta - desde + 1) / 7 }
+}
+
 /** «12 de Primer Mes» or «día 5»: a day inside a sentence */
 export function fechaCorta(cal: CalVista, dia: number): string {
   const f = fechaDelDia(cal, dia)

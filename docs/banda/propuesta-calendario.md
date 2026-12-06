@@ -14,6 +14,17 @@
     16 meses de 23 días (años PC). «Ajustar» pide también la fecha de hoy y guarda la del día 1 (`calendario.fechaInicio`). Con ella
     los días se leen como «estes, 12 de Primer Mes» y la cabecera de la rejilla es Hi Ac Es Pe Ci La Co. Sin fecha, «Día 12 · estes».
     Stormlight no cambia. No hay festividades.
+  - **Vista por meses** (6 dic 2026, aprobada por Xavi). Con la fecha del libro, la rejilla enseña un **mes del libro entero**:
+    - La cabecera dice el mes y el año («Primer Mes del 1023 IF»), con «Días 29 a 56» de la campaña debajo. Las flechas pasan de mes
+      en mes; «Hoy» vuelve al mes de hoy. La de atrás se apaga en el mes del día 1.
+    - Las filas van de hies a cobes y cubren las semanas del mes. En la era 1 son 4 filas solo si el 1 del mes cae en hies, porque
+      «Ajustar» fija el día de la semana y la fecha por separado; si no cuadran, salen 5. En la era 2 son 4 o 5.
+    - Cada casilla lleva el día del mes. Los días de las semanas de alrededor que no son del mes salen apagados, con borde
+      discontinuo, y se pueden elegir. Los días anteriores al día 1 quedan vacíos.
+    - El día de campaña va en el aria-label de la casilla y en el título del día elegido («estes, 12 de Primer Mes · día 40 · hoy»).
+    - Sin fecha del libro, la rejilla sigue mostrando 3 semanas con «Días X a Y». Si el mundo tiene calendario del libro, el director
+      ve una línea que dice que la fecha se pone en Ajustar.
+    - Código: `mesDelDia` y `textoMes` en `fechas.ts`, y `PanelCalendario.tsx`.
 - **Pasar días** (en la pestaña Calendario) solo mueve el calendario: sueldos, obras, sucesos y mercado negro siguen en «Pasar
   semanas». Antes de confirmar dice qué vence, qué caduca en el Cartel, qué había en los días que pasan y qué hay el día nuevo.
 - **Pasar semanas** mueve el calendario hasta el **lunes** (hies, con el calendario del libro) siguiente a las N semanas: desde un

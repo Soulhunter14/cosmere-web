@@ -1,6 +1,6 @@
 /**
  * «Calendario» tab: in-game time for the crew. Everyone with access sees the day the story is on, a grid of weeks (Monday to Sunday, or hies to cobes with the book's calendar) with
- * the published events and the deadlines the director shows, and the list of what comes. The director also sees his hidden events and
+ * the published events and the deadlines the director shows (a whole book month at a time once the calendar has the book's date), and the list of what comes. The director also sees his hidden events and
  * deadlines, what overlaps, what is overdue (he decides: made, lost, changed or put off) and what only he knows of each event; he passes
  * days and writes events. Spec: docs/banda/propuesta-calendario.md.
  */
@@ -17,7 +17,7 @@ import {
   fechaTexto, nombreDia, nombreEnlace, pendientes, plazosAvisos, quedaTexto, reabrirEvento, solapesDelDia, vencido,
   type EventoVisto, type PlazoAviso,
 } from './calendario'
-import { cortosDeSemana, diasDeSemana, fechaCorta, fechaDelDia, type CalVista } from './fechas'
+import { cortosDeSemana, diasDeSemana, fechaCorta, fechaDelDia, mesDelDia, textoMes, type CalVista } from './fechas'
 import { useCalVista } from './useCalendarioMundo'
 import { AjustarCalendarioSheet, CerrarEventoSheet, EventoSheet, PasarDiasSheet, PosponerSheet } from './hojasCalendario'
 import { textoSuave, useEjecutar } from './etiquetas'
@@ -40,7 +40,7 @@ type Hoja =
   | { tipo: 'dias' }
   | { tipo: 'ajustar' }
 
-/** Weeks the grid shows at once */
+/** Weeks the grid shows at once without the book's date */
 const SEMANAS = 3
 
 export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx, aplicar }: Props) {
@@ -48,20 +48,25 @@ export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx,
   const cal = useCalVista(banda.calendario)
   const hoy = cal.dia
   const conFecha = fechaDelDia(cal, hoy) !== null
+  // With the book's date the grid shows a whole month and moves by months; without it, three weeks at a time
+  const pasoRejilla = conFecha && cal.mundo ? cal.mundo.diasMes : 7 * SEMANAS
+  const inicioDe = (dia: number) => mesDelDia(cal, dia)?.primero ?? dia - diaSemana(cal, dia)
   const [seleccionado, setSeleccionado] = useState(hoy)
-  // First day (the first weekday, maybe before day 1) of the grid: it starts on the week of today
-  const [inicioRejilla, setInicioRejilla] = useState(() => hoy - diaSemana(cal, hoy))
+  // Where the grid starts: the first day of the month shown (maybe before day 1) or, without dates, the first weekday of its first week.
+  // It starts on today's month or week
+  const [inicioRejilla, setInicioRejilla] = useState(() => inicioDe(hoy))
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [borrando, setBorrando] = useState<EventoVisto | null>(null)
   const { error, ejecutar } = useEjecutar(aplicar)
-  // When the days pass (or the calendar is adjusted, here or in another tab) the selection and the grid follow the new today
-  const claveHoy = `${hoy}:${cal.inicioSemana}`
+  // When the days pass (or the calendar or its date is adjusted, here or in another tab) the selection and the grid follow the new today
+  const claveHoy = `${hoy}:${cal.inicioSemana}:${JSON.stringify(cal.fechaInicio ?? null)}:${cal.mundo ? cal.mundo.diasMes : ''}`
   const [hoyVisto, setHoyVisto] = useState(claveHoy)
   if (hoyVisto !== claveHoy) {
     setHoyVisto(claveHoy)
     setSeleccionado(hoy)
-    setInicioRejilla(hoy - diaSemana(cal, hoy))
+    setInicioRejilla(inicioDe(hoy))
   }
+  const mes = mesDelDia(cal, inicioRejilla)
 
   const vistos = eventosVistos(banda, secretos)
   const plazos = plazosAvisos(banda, secretos)
@@ -74,7 +79,7 @@ export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx,
   const solapesSeleccionado = solapesDelDia(vistos, seleccionado)
   const irAHoy = () => {
     setSeleccionado(hoy)
-    setInicioRejilla(hoy - diaSemana(cal, hoy))
+    setInicioRejilla(inicioDe(hoy))
   }
 
   const tarjeta = (v: EventoVisto, solapa = false) => (
@@ -148,33 +153,48 @@ export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx,
           Calendario
         </SectionTitle>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-          <IconButton label="Semanas anteriores" size={36} onClick={() => setInicioRejilla((d) => d - 7 * SEMANAS)} disabled={inicioRejilla <= 1}>
+          <IconButton label={mes ? 'Mes anterior' : 'Semanas anteriores'} size={36} onClick={() => setInicioRejilla((d) => d - pasoRejilla)} disabled={inicioRejilla <= 1}>
             <ChevronLeft size={16} aria-hidden />
           </IconButton>
-          <span style={{ flex: 1, textAlign: 'center', fontSize: fs.sm, color: c.muted }}>
-            Días {Math.max(1, inicioRejilla)} a {inicioRejilla + 7 * SEMANAS - 1}
-          </span>
-          {(seleccionado !== hoy || inicioRejilla !== hoy - diaSemana(cal, hoy)) && <Button size="sm" variant="ghost" onClick={irAHoy}>Hoy</Button>}
-          <IconButton label="Semanas siguientes" size={36} onClick={() => setInicioRejilla((d) => d + 7 * SEMANAS)}>
+          {mes && cal.mundo ? (
+            <span aria-live="polite" style={{ flex: 1, minWidth: 0, textAlign: 'center', display: 'grid', gap: 1 }}>
+              <span style={{ fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, color: c.text, lineHeight: 1.2 }}>{textoMes(mes.fecha, cal.mundo)}</span>
+              <span style={{ fontSize: fs.xs, color: c.subtle }}>Días {Math.max(1, mes.primero)} a {mes.ultimo}</span>
+            </span>
+          ) : (
+            <span style={{ flex: 1, textAlign: 'center', fontSize: fs.sm, color: c.muted }}>
+              Días {Math.max(1, inicioRejilla)} a {inicioRejilla + 7 * SEMANAS - 1}
+            </span>
+          )}
+          {(seleccionado !== hoy || inicioRejilla !== inicioDe(hoy)) && <Button size="sm" variant="ghost" onClick={irAHoy}>Hoy</Button>}
+          <IconButton label={mes ? 'Mes siguiente' : 'Semanas siguientes'} size={36} onClick={() => setInicioRejilla((d) => d + pasoRejilla)}>
             <ChevronRight size={16} aria-hidden />
           </IconButton>
         </div>
         <Rejilla
           cal={cal}
-          inicio={inicioRejilla}
+          desde={mes ? mes.desde : inicioRejilla}
+          semanas={mes ? mes.semanas : SEMANAS}
+          delMes={mes ? (d) => d >= mes.primero && d <= mes.ultimo : null}
           hoy={hoy}
           seleccionado={seleccionado}
           vistos={vistos}
           plazos={plazos}
-          nombre={(d) => fechaTexto(cal, d)}
+          nombre={(d) => (mes ? `${fechaTexto(cal, d)} · día ${d}` : fechaTexto(cal, d))}
           onElegir={setSeleccionado}
         />
+        {editable && cal.mundo && !conFecha && (
+          <p style={{ ...textoSuave, fontSize: fs.xs, marginTop: 6 }}>
+            Pon la fecha del calendario del libro en Ajustar (<Settings2 size={12} aria-label="el botón de ajustes" style={{ verticalAlign: '-2px' }} />) para verlo por meses.
+          </p>
+        )}
       </section>
 
       {/* The chosen day */}
       <section aria-live="polite">
         <h3 style={{ fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, color: c.text, marginBottom: 8 }}>
-          {fechaTexto(cal, seleccionado)} <span style={{ color: c.muted, fontWeight: 500 }}>· {cuando(seleccionado, hoy)}</span>
+          {fechaTexto(cal, seleccionado)}{' '}
+          <span style={{ color: c.muted, fontWeight: 500 }}>{conFecha ? `· día ${seleccionado} ` : ''}· {cuando(seleccionado, hoy)}</span>
         </h3>
         {solapesSeleccionado.size > 0 && (
           <p role="status" style={{ ...textoSuave, display: 'flex', gap: 6, color: tone.rubi.fg, marginBottom: 8 }}>
@@ -264,12 +284,16 @@ export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx,
 }
 
 /**
- * The weeks of the grid, Monday to Sunday: each day is a button with its number, a mark per event (hidden ones with the director's
- * colour) and per deadline, and a warning when two events overlap. Days before day 1 are empty
+ * The weeks of the grid, Monday to Sunday (hies to cobes): each day is a button with its number (the day of the month in the month view),
+ * a mark per event (hidden ones with the director's colour) and per deadline, and a warning when two events overlap. Days before day 1
+ * are empty; in the month view, the days of the weeks around it that are not of the month are dimmed
  */
-function Rejilla({ cal, inicio, hoy, seleccionado, vistos, plazos, nombre, onElegir }: {
+function Rejilla({ cal, desde, semanas, delMes, hoy, seleccionado, vistos, plazos, nombre, onElegir }: {
   cal: CalVista
-  inicio: number
+  desde: number
+  semanas: number
+  /** Month view: whether a day is of the month shown. null = the three-week view, with campaign day numbers */
+  delMes: ((dia: number) => boolean) | null
   hoy: number
   seleccionado: number
   vistos: EventoVisto[]
@@ -277,7 +301,7 @@ function Rejilla({ cal, inicio, hoy, seleccionado, vistos, plazos, nombre, onEle
   nombre: (dia: number) => string
   onElegir: (dia: number) => void
 }) {
-  const dias = Array.from({ length: 7 * SEMANAS }, (_, i) => inicio + i)
+  const dias = Array.from({ length: 7 * semanas }, (_, i) => desde + i)
   return (
     <div role="grid" aria-label="Calendario de la banda" style={{ display: 'grid', gap: 4 }}>
       <div role="row" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
@@ -285,7 +309,7 @@ function Rejilla({ cal, inicio, hoy, seleccionado, vistos, plazos, nombre, onEle
           <span key={d} role="columnheader" aria-label={diasDeSemana(cal)[i]} style={{ ...eyebrow, textAlign: 'center', color: c.subtle }}>{d}</span>
         ))}
       </div>
-      {Array.from({ length: SEMANAS }, (_, s) => (
+      {Array.from({ length: semanas }, (_, s) => (
         <div key={s} role="row" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
           {dias.slice(s * 7, s * 7 + 7).map((dia) => {
             if (dia < 1) return <span key={dia} role="gridcell" aria-hidden style={{ minHeight: 56 }} />
@@ -294,6 +318,8 @@ function Rejilla({ cal, inicio, hoy, seleccionado, vistos, plazos, nombre, onEle
             const solapa = solapesDelDia(vistos, dia).size > 0
             const esHoy = dia === hoy
             const elegido = dia === seleccionado
+            const fuera = delMes !== null && !delMes(dia)
+            const numero = delMes ? (fechaDelDia(cal, dia)?.dia ?? dia) : dia
             const marcas = [
               ...eventos.map((v) => ({ id: v.evento.id, color: v.oculto ? 'var(--gm)' : tone.zafiro.fg })),
               ...susPlazos.map((p) => ({ id: `p-${p.aviso.id}`, color: p.oculto ? 'var(--gm)' : tone.topacio.fg })),
@@ -315,12 +341,12 @@ function Rejilla({ cal, inicio, hoy, seleccionado, vistos, plazos, nombre, onEle
                   style={{
                     ...buttonReset, width: '100%', minHeight: 56, padding: '6px 4px', borderRadius: radius.sm, display: 'grid', alignContent: 'start',
                     justifyItems: 'center', gap: 4, position: 'relative',
-                    background: elegido ? tone.zafiro.bg : dia < hoy ? 'transparent' : c.s1,
-                    border: `${esHoy || solapa ? 2 : 1}px solid ${solapa ? tone.rubi.border : esHoy ? tone.zafiro.fg : elegido ? tone.zafiro.border : c.border}`,
-                    opacity: dia < hoy ? 0.6 : 1,
+                    background: elegido ? tone.zafiro.bg : dia < hoy || fuera ? 'transparent' : c.s1,
+                    border: `${esHoy || solapa ? 2 : 1}px ${fuera && !esHoy && !elegido && !solapa ? 'dashed' : 'solid'} ${solapa ? tone.rubi.border : esHoy ? tone.zafiro.fg : elegido ? tone.zafiro.border : c.border}`,
+                    opacity: fuera && !elegido ? 0.4 : dia < hoy ? 0.6 : 1,
                   }}
                 >
-                  <span style={{ ...numeral, fontSize: fs.sm, fontWeight: esHoy ? 700 : 500, color: esHoy ? tone.zafiro.fg : c.text }}>{dia}</span>
+                  <span style={{ ...numeral, fontSize: fs.sm, fontWeight: esHoy ? 700 : 500, color: esHoy ? tone.zafiro.fg : fuera ? c.subtle : c.text }}>{numero}</span>
                   {marcas.length > 0 && (
                     <span aria-hidden style={{ display: 'flex', gap: 3, flexWrap: 'wrap', justifyContent: 'center' }}>
                       {marcas.slice(0, 4).map((m) => <span key={m.id} style={{ width: 7, height: 7, borderRadius: '50%', background: m.color }} />)}

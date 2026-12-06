@@ -42,6 +42,7 @@ export const STORMLIGHT: WorldConfig = {
     banda: false,
     creacionGuiada: false,
     caminoInicial: false,
+    jugadorEligeCaminosANivel0: false,
     pericias: false,
     comprobacionNivel1: false,
   },

@@ -764,6 +764,7 @@ class Mapa:
                     rw, rh = random.uniform(60, 150), random.uniform(20, 50)
                     md.ellipse([x - rw, y - rh, x + rw, y + rh], fill=(214, 216, 220, random.randint(12, 30)))
             img = Image.alpha_composite(img.convert('RGBA'), mist.filter(ImageFilter.GaussianBlur(22))).convert('RGB')
+        self._sin_rotulos = img.copy()          # el arte solo: la variante de mesa, para enseñar a los jugadores
         # leyenda debajo
         items = sorted(self._puntos)
         if self._faroles:
@@ -822,11 +823,15 @@ class Mapa:
                     ld.text((px, (ty + dy) * K), texto, font=f, fill=col)
         return Image.alpha_composite(base.convert('RGBA'), capa.resize((W, H), Image.LANCZOS)).convert('RGB')
 
-    def guardar(self, ruta, posiciones=None, calidad=88):
-        """Escribe el mapa (.webp). Con `posiciones`, escribe además la variante con las fichas. Llamar una sola vez."""
+    def guardar(self, ruta, posiciones=None, mesa=None, calidad=88):
+        """Escribe el mapa (.webp). Con `posiciones`, escribe además la variante con las fichas; con `mesa`, la variante para
+        los jugadores: el mismo arte sin rótulos, flechas, puntos, leyenda ni fichas. Llamar una sola vez."""
         base = self._componer()
         base.save(ruta, quality=calidad, method=6)
         print('mapa', base.size, ruta)
+        if mesa:
+            self._sin_rotulos.save(mesa, quality=calidad, method=6)
+            print('mesa', self._sin_rotulos.size, mesa)
         if posiciones:
             v = self._con_fichas(base)
             v.save(posiciones, quality=calidad, method=6)

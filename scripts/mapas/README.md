@@ -62,6 +62,8 @@ m.guardar(str(RAIZ / 'public/maps/legado/patio-tenerias.webp'),
 5. **Rótulos**: `rotulo` (versalitas), `texto`, `flecha`, `bucle`, `punto` (número + leyenda automática). La leyenda, el título
    y «1 casilla = 1,5 m» se añaden debajo del mapa al guardar.
 6. **Fichas** (`ficha`): solo salen en la variante `posiciones=`. Pon los rótulos sobre los tejados (`rotulo_en`, `alinea`).
+7. **Mesa** (`guardar(…, mesa=ruta)`): la variante para enseñar a los jugadores, `<nombre>-mesa.webp`: el mismo arte sin
+   rótulos, flechas, puntos, leyenda ni fichas. Lo dibujado (una marca, una puerta) sí sale: si es un secreto, no lo dibujes.
 
 El orden de capas lo impone el kit (terreno → sombras → tinta → puentes → ceniza → hora → faroles → bruma → rótulos → fichas), así
 que da igual en qué orden llames a objetos, faroles y rótulos.

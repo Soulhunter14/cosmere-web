@@ -1,8 +1,9 @@
 """«El mercado de los surcos» (Urteau, al caer el sol), hecho con mapkit. Es el ejemplo completo del kit y el generador real del
 mapa de las escenas «El mercado al caer el sol» y «¿Le queda carbón?» (docs/pantalla-director/guiones/legado/misiones-pella.md).
 
-Uso: python scripts/mapas/ejemplos/mercado_surcos.py [<mapa.webp> [<mapa-posiciones.webp>]]
-Sin argumentos escribe public/maps/legado/mercado-surcos.webp y mercado-surcos-posiciones.webp."""
+Uso: python scripts/mapas/ejemplos/mercado_surcos.py [<mapa.webp> [<mapa-posiciones.webp> [<mapa-mesa.webp>]]]
+Sin argumentos escribe public/maps/legado/mercado-surcos.webp, mercado-surcos-posiciones.webp y mercado-surcos-mesa.webp (la de
+mesa es para enseñar a los jugadores: sin rótulos, puntos ni leyenda)."""
 import math
 import random
 import sys
@@ -141,4 +142,5 @@ m.ficha(FX0 - 56, AY0 - 116, 'A', 'gris', rotulo='EL APOSTADOR', sub='tablilla e
 
 salida = sys.argv[1] if len(sys.argv) > 1 else str(RAIZ / 'public/maps/legado/mercado-surcos.webp')
 variante = sys.argv[2] if len(sys.argv) > 2 else str(RAIZ / 'public/maps/legado/mercado-surcos-posiciones.webp')
-m.guardar(salida, posiciones=variante)
+mesa = sys.argv[3] if len(sys.argv) > 3 else str(RAIZ / 'public/maps/legado/mercado-surcos-mesa.webp')
+m.guardar(salida, posiciones=variante, mesa=mesa)

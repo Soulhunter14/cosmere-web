@@ -14,18 +14,23 @@ import { c, eyebrow, font, fs, pill, radius, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { anotar } from './estado'
 import { situacionMision } from './reserva'
-import { ESTADO_MISION, calendarioDeMision, estadoMision, tituloAvisoDe } from './mision'
-import { proponerEvento, textoCalendarioMision, type CalendarioMision, type PropuestaEvento } from './calendarioMision'
+import { ESTADO_MISION, avisoDeGuion, calendarioDeMision, estadoMision, tituloAvisoDe } from './mision'
+import { proponerEvento, textoCalendarioMision } from './calendarioMision'
 import { useBandaPantalla } from './bandaPantalla'
+import { CalendarioPropuesto } from './CalendarioPropuesto'
+import { alAceptarDe, camposDe, datosEvento, eventoDe, type CamposCalendario } from './camposCalendario'
 import { useBanda } from '../banda/useBanda'
-import { avisoCerrado, eventoAbierto, nuevoId as nuevoIdBanda, type BandaCalendario, type EventoCalendario, type MomentoDia } from '../banda/estado'
+import { avisoCerrado, eventoAbierto, nuevoId as nuevoIdBanda, type BandaCalendario } from '../banda/estado'
 import { aceptarAviso, fijarPlazoAviso, guardarBorrador, publicarAviso, vincularMision, type DatosAviso, type OpBanda } from '../banda/operaciones'
-import { MOMENTO_CORTO, cuandoEvento, eventosDeMision, guardarEvento, nuevoIdEvento, privadoVacio, type EventoVisto } from '../banda/calendario'
-import { CampoDia } from '../banda/hojasCalendario'
+import { cuandoEvento, eventosDeMision, guardarEvento, minuscula, nuevoIdEvento, privadoVacio } from '../banda/calendario'
+import { diasDeSemana } from '../banda/fechas'
+import { useCalendarioMundo, useCalVista } from '../banda/useCalendarioMundo'
 import { avisoDeMision, enlaceDeValor, hitosElegibles, valorHito, type AvisoMision } from '../banda/misiones'
 import { ESTADO_AVISO, useEjecutar } from '../banda/etiquetas'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
+/** Hooks need a calendar while the crew sheet loads */
+const CALENDARIO_VACIO: BandaCalendario = { dia: 1, inicioSemana: 0, fechaInicio: null, eventos: [] }
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
 const escenas = (n: number) => `${n} escena${n === 1 ? '' : 's'}`
 const recuadro: CSSProperties = { ...stack(10), padding: 12, borderRadius: radius.md, background: c.s2, border: `1px solid ${c.border}` }
@@ -54,6 +59,8 @@ export function MisionesEscena({ misiones }: {
 }) {
   const { estado, cId } = usePantalla()
   const banda = useBandaPantalla(cId)
+  const mundo = useCalendarioMundo()
+  const semana = diasDeSemana({ inicioSemana: 0, mundo })
   const [abierta, setAbierta] = useState<string | null>(null)
 
   return (
@@ -77,7 +84,7 @@ export function MisionesEscena({ misiones }: {
                 <span style={{ ...pill(tone[est.tono]), fontSize: fs.xs, alignSelf: 'flex-start' }}>{est.label}{detalle}</span>
                 {cm && (
                   <span style={{ fontSize: fs.xs, color: c.muted, display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <CalendarDays size={12} aria-hidden /> {textoCalendarioMision(cm)}
+                    <CalendarDays size={12} aria-hidden /> {textoCalendarioMision(cm, semana)}
                   </span>
                 )}
               </div>
@@ -116,7 +123,8 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
   const [acepta, setAcepta] = useState(false)
   const [hito, setHito] = useState(() => valorHito(vigente?.aviso.hito ?? null))
   const [titulo, setTitulo] = useState(() => tituloAvisoDe(grupo))
-  const [texto, setTexto] = useState('')
+  // «Qué se cuenta» of a new notice starts with what the guion says (`aviso:` under its `# Grupo`)
+  const [texto, setTexto] = useState(() => (planDe(vigente) === 'nuevo' ? avisoDeGuion(situacionMision(estado, grupo)) : ''))
   const [origenContacto, setOrigenContacto] = useState<string | null>(null)
   const [origenTexto, setOrigenTexto] = useState('')
   const [recompensa, setRecompensa] = useState('')
@@ -132,7 +140,8 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
   const [idEvento] = useState(() => nuevoIdEvento())
   const [camposCal, setCamposCal] = useState<CamposCalendario | null>(null)
   const yaEnCalendario = doc ? eventosDeMision(doc.banda, doc.secretos, grupo).filter((v) => eventoAbierto(v.evento)) : []
-  const propuesta = doc && cm && plan !== 'sin-banda' ? proponerEvento(cm, doc.banda.calendario.dia, doc.banda.calendario.inicioSemana) : null
+  const calendario = useCalVista(doc?.banda.calendario ?? CALENDARIO_VACIO)
+  const propuesta = doc && cm && plan !== 'sin-banda' ? proponerEvento(cm, calendario.dia, calendario) : null
   const cal = camposCal ?? (propuesta ? camposDe(propuesta) : null)
   /** Counting from the acceptance only makes sense while the crew still has to accept it */
   const puedeContarAlAceptar = propuesta?.alAceptar != null && plan !== 'aceptado'
@@ -141,8 +150,8 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
   /** The event on the calendar, linked with the notice, and the notice's deadline when the mission runs out */
   const opCalendario = (idAviso: string, tituloEvento: string): OpBanda | null => {
     if (!doc || !cal || !calendarioNuevo) return null
-    const datos = datosEvento(cal, tituloEvento, idAviso)
-    const alAceptar = puedeContarAlAceptar && cal.alAceptar ? Math.max(0, datos.desde - doc.banda.calendario.dia) : null
+    const datos = datosEvento(cal, tituloEvento, { tipo: 'aviso', id: idAviso })
+    const alAceptar = puedeContarAlAceptar && cal.alAceptar && propuesta ? alAceptarDe(propuesta, datos, calendario) : null
     return (d0, ctx) => {
       const d = guardarEvento(datos, { ...privadoVacio(), mision: grupo, alAceptar }, idEvento, !cal.visible)(d0, ctx)
       return datos.hasta !== null ? fijarPlazoAviso(idAviso, datos.hasta)(d, ctx) : d
@@ -180,7 +189,7 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
     ejecutar(op, () => { ok = true })
     if (!ok) return
     const estadoFinal = acepta || plan === 'aceptado' ? 'aceptada' : 'pendiente de aceptar'
-    const enCalendario = calendarioNuevo && doc && cal ? ` En el calendario: ${cuandoEvento(eventoDe(datosEvento(cal, '', '')), doc.banda.calendario).toLowerCase()}.` : ''
+    const enCalendario = calendarioNuevo && doc && cal ? ` En el calendario: ${minuscula(cuandoEvento(eventoDe(datosEvento(cal, '', null)), calendario))}.` : ''
     if (publica) {
       actualizar((x) => {
         anotar(x, { tipo: 'avance', etiqueta: 'Misión en el Cartel', texto: `${grupo} (${estadoFinal})` }, ultimoDiario)
@@ -234,131 +243,21 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
           )}
           {doc && cm && cal && plan !== 'sin-banda' && (
             <CalendarioPropuesto
-              cm={cm}
+              textoGuion={textoCalendarioMision(cm, diasDeSemana(calendario))}
+              dudas={[...cm.dudas, ...(propuesta?.dudas ?? [])]}
               cal={cal}
               cambiar={(x) => setCamposCal({ ...cal, ...x })}
-              calendario={doc.banda.calendario}
+              calendario={calendario}
               yaEnCalendario={yaEnCalendario}
               puedeContarAlAceptar={puedeContarAlAceptar}
+              textoAnadir="Añadir al calendario de la banda, enlazado con el aviso"
+              deAviso
             />
           )}
           {error && <ErrorMessage message={error} />}
         </div>
       )}
     </Sheet>
-  )
-}
-
-/** What the director can change of the proposed event, as the form holds it ('' = empty) */
-interface CamposCalendario {
-  anadir: boolean
-  desde: string
-  /** '' = no end */
-  hasta: string
-  /** Days between times; '' = it does not repeat */
-  cada: string
-  momento: MomentoDia | 'sin'
-  visible: boolean
-  /** It moves to count from the day the crew accepts the notice */
-  alAceptar: boolean
-}
-
-const camposDe = (p: PropuestaEvento): CamposCalendario => ({
-  anadir: true,
-  desde: String(p.desde),
-  hasta: p.hasta === null ? '' : String(p.hasta),
-  cada: p.cadaDias === null ? '' : String(p.cadaDias),
-  momento: p.momento ?? 'sin',
-  visible: false,
-  alAceptar: p.alAceptar !== null,
-})
-
-const datosEvento = (cal: CamposCalendario, titulo: string, idAviso: string) => ({
-  titulo,
-  texto: '',
-  desde: Number(cal.desde),
-  hasta: cal.hasta.trim() ? Number(cal.hasta) : null,
-  momento: cal.momento === 'sin' ? null : cal.momento,
-  cadaDias: cal.cada.trim() ? Number(cal.cada) : null,
-  enlace: { tipo: 'aviso' as const, id: idAviso },
-})
-
-/** An event only to say it in words */
-const eventoDe = (d: ReturnType<typeof datosEvento>): EventoCalendario => ({
-  id: '', ...d, enlace: null, estado: 'pendiente', desenlace: '', creadoEn: '', cerradoEn: null,
-})
-
-/** The crew's calendar in the sheet: what the guion says, and the event it proposes (or the one already there) */
-function CalendarioPropuesto({ cm, cal, cambiar, calendario, yaEnCalendario, puedeContarAlAceptar }: {
-  cm: CalendarioMision
-  cal: CamposCalendario
-  cambiar: (x: Partial<CamposCalendario>) => void
-  calendario: BandaCalendario
-  yaEnCalendario: EventoVisto[]
-  puedeContarAlAceptar: boolean
-}) {
-  const fila = (texto: string, checked: boolean, set: (v: boolean) => void, label: string) => (
-    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 }}>
-      <span style={{ fontSize: fs.sm, color: c.text }}>{texto}</span>
-      <Switch checked={checked} onChange={() => set(!checked)} label={label} />
-    </label>
-  )
-  const d = datosEvento(cal, '', '')
-  const valido = Number.isInteger(d.desde) && d.desde >= 1
-  const resumen = valido ? cuandoEvento(eventoDe(d), calendario) : ''
-  return (
-    <div style={recuadro}>
-      <p style={subtitulo}><CalendarDays size={14} aria-hidden /> Calendario de la banda</p>
-      <p style={{ fontSize: fs.sm, color: c.muted }}>El guion dice: {textoCalendarioMision(cm)}.</p>
-      {cm.dudas.length > 0 && (
-        <p style={{ fontSize: fs.xs, color: tone.topacio.fg }}>
-          No entiendo {cm.dudas.map((x) => `«${x}»`).join(', ')}: se usa lo de por defecto.
-        </p>
-      )}
-      {yaEnCalendario.length > 0 ? (
-        <p style={{ fontSize: fs.sm, color: c.text }}>
-          Ya está en el calendario: {yaEnCalendario.map((v) => cuandoEvento(v.evento, calendario)).join(' · ')}. No se añade otro.
-        </p>
-      ) : (
-        <>
-          {fila('Añadir al calendario de la banda, enlazado con el aviso', cal.anadir, (v) => cambiar({ anadir: v }), 'Añadir al calendario')}
-          {cal.anadir && (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
-                <CampoDia label="Primer día" valor={cal.desde} onCambio={(v) => cambiar({ desde: v })} hoy={calendario.dia} inicioSemana={calendario.inicioSemana} />
-                <CampoDia
-                  label="Último día"
-                  hint="Vacío: sin plazo."
-                  valor={cal.hasta}
-                  onCambio={(v) => cambiar({ hasta: v })}
-                  hoy={calendario.dia}
-                  inicioSemana={calendario.inicioSemana}
-                />
-                <Field label="Se repite cada" hint="Días. Vacío: no se repite.">
-                  <Input inputMode="numeric" value={cal.cada} onChange={(e) => cambiar({ cada: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="—" />
-                </Field>
-                <Field label="Momento del día">
-                  <Select value={cal.momento} onChange={(e) => cambiar({ momento: e.target.value as CamposCalendario['momento'] })}>
-                    <option value="sin">Cualquiera</option>
-                    {(Object.keys(MOMENTO_CORTO) as MomentoDia[]).map((m) => <option key={m} value={m}>{MOMENTO_CORTO[m]}</option>)}
-                  </Select>
-                </Field>
-              </div>
-              {puedeContarAlAceptar && fila(
-                'Contar desde que la banda la acepte (si la acepta otro día, el evento y el plazo se mueven solos)',
-                cal.alAceptar, (v) => cambiar({ alAceptar: v }), 'Contar desde la aceptación',
-              )}
-              {fila('Los jugadores lo ven en el calendario', cal.visible, (v) => cambiar({ visible: v }), 'Los jugadores ven el evento')}
-              {resumen && (
-                <p style={{ fontSize: fs.xs, color: c.muted }}>
-                  {resumen}. {d.hasta !== null ? `El plazo del aviso acaba el día ${d.hasta} (los jugadores no lo ven).` : 'El aviso no tiene plazo: se cierra a mano.'}
-                </p>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </div>
   )
 }
 

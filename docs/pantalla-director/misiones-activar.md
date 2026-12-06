@@ -44,6 +44,16 @@ al calendario.
 - La Reserva muestra en la fila «Calendario» lo que dice el guion mientras no hay evento.
 - `VERSION_BANDA` pasa a 8: eventos sin último día y eventos repetidos con último día. Sin API ni migraciones.
 
+Segunda tanda, aprobada por Xavi el mismo día:
+
+- **El calendario del libro** por mundo y era: fechas («estes, 12 de Primer Mes») y días de Scadrial. «Ajustar» pide la fecha de hoy.
+- **`empieza: cines`** es el primer cines después del día en que la banda acepta el aviso, nunca ese mismo día. Si lo acepta más
+  tarde, se vuelve a calcular. `empieza:` y `acaba:` también aceptan fechas del libro («3 de Segundo Mes», «20 de Lers»).
+- **`aviso:`** bajo el `# Grupo` empieza «Qué se cuenta» de un aviso nuevo. Un borrador o un aviso publicado no se tocan. La
+  Reserva lo muestra en la fila «Aviso».
+- **`evento:`** en una escena: eventos sin aviso, con «Añadir al calendario» y enlace a un contacto. Ver `guion-formato.md`,
+  «Eventos de una escena».
+
 Las tareas T3, T4 y T7 de abajo describen la versión del 5 dic. Donde chocan con este apartado, manda este.
 
 No hay cambios en la API ni migraciones: la pantalla y la banda son documentos JSON.

@@ -5,15 +5,23 @@
  * Pure functions, no React. Spec: docs/pantalla-director/guion-formato.md «El calendario de una misión»
  */
 import { foldText } from '../../lib/catalogo'
-import type { MomentoDia } from '../banda/estado'
+import type { AlAceptar, MomentoDia } from '../banda/estado'
+import { DIAS_SEMANA, diaDeFecha, diaSemana as diaSemanaDe, diaSemanaDeNombre, mesDeNombre, type CalVista } from '../banda/fechas'
 
 export const CLAVES_CALENDARIO = ['empieza', 'repite', 'acaba', 'momento'] as const
 export type ClaveCalendario = (typeof CLAVES_CALENDARIO)[number]
 /** The lines as written, by key */
 export type LineasCalendario = Partial<Record<ClaveCalendario, string>>
 
-/** When it starts: some days after the crew accepts it (0 = that day), on a calendar day, or on the first such weekday (0 = lunes) */
-export type InicioMision = { tipo: 'aceptar'; dias: number } | { tipo: 'dia'; dia: number } | { tipo: 'semana'; diaSemana: number }
+/**
+ * When it starts: some days after the crew accepts it (0 = that day), on a calendar day, on a date of the book's calendar («3 de Lers»: the
+ * month as written, resolved with the campaign's calendar), or on the first such weekday after the day it is accepted (0 = lunes, hies)
+ */
+export type InicioMision =
+  | { tipo: 'aceptar'; dias: number }
+  | { tipo: 'dia'; dia: number }
+  | { tipo: 'fecha'; dia: number; mes: string }
+  | { tipo: 'semana'; diaSemana: number }
 /** Every `cada` days; `diaSemana` when it is said as a weekday («los jueves»: every 7 days, on Thursdays) */
 export interface RepiteMision { cada: number; diaSemana: number | null }
 /**
@@ -24,6 +32,7 @@ export type FinMision =
   | { tipo: 'dias'; dias: number }
   | { tipo: 'veces'; veces: number }
   | { tipo: 'dia'; dia: number }
+  | { tipo: 'fecha'; dia: number; mes: string }
   | { tipo: 'cumplirse' }
   | { tipo: 'nunca' }
 
@@ -36,7 +45,6 @@ export interface CalendarioMision {
   dudas: string[]
 }
 
-const DIAS_SEMANA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const
 const MOMENTO_TEXTO: Record<MomentoDia, string> = { manana: 'por la mañana', tarde: 'por la tarde', anochecer: 'al anochecer', noche: 'de noche' }
 
 const NUMEROS: Record<string, number> = {
@@ -46,10 +54,16 @@ const NUMEROS: Record<string, number> = {
 const RE_NUMERO = '(\\d+|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|catorce|quince|veinte|treinta)'
 const numero = (s: string) => (/^\d+$/.test(s) ? Number(s) : NUMEROS[s] ?? NaN)
 
-/** «martes», «el martes», «los martes», «el próximo martes», «cada martes» → 1 (folded text) */
+/** «martes», «el martes», «los martes», «el próximo cines», «cada estes» → the weekday (folded text; Spanish or metal names) */
 function diaDeSemana(t: string): number | null {
-  const m = /^(?:el |los |cada |todos los |el proximo )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)s?$/.exec(t)
-  return m ? ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].indexOf(m[1]) : null
+  const m = /^(?:el |los |cada |todos los |el proximo |al proximo )?(\S+)$/.exec(t)
+  return m ? diaSemanaDeNombre(m[1]) : null
+}
+
+/** «3 de Segundo Mes», «el 20 de Lers», «día 3 de Lers» → the day and the month as written (resolved later with the world's calendar) */
+function leerFecha(v: string): { dia: number; mes: string } | null {
+  const m = /^(?:el\s+)?(?:d[ií]a\s+)?(\d{1,2})\s+de\s+(.+?)[.;]*$/i.exec(v.trim())
+  return m && Number(m[1]) >= 1 ? { dia: Number(m[1]), mes: m[2].trim() } : null
 }
 
 /** Folded, without a final dot or the words that do not change anything («de aceptarla», «después») */
@@ -63,6 +77,8 @@ function leerInicio(v: string): InicioMision | null {
   if (n && numero(n[1]) >= 0) return { tipo: 'aceptar', dias: numero(n[1]) }
   const d = /^(?:el )?dia (\d+)$/.exec(t)
   if (d && Number(d[1]) >= 1) return { tipo: 'dia', dia: Number(d[1]) }
+  const f = leerFecha(v)
+  if (f) return { tipo: 'fecha', ...f }
   const s = diaDeSemana(t)
   return s === null ? null : { tipo: 'semana', diaSemana: s }
 }
@@ -87,8 +103,10 @@ function leerFin(v: string): FinMision | null {
   if (dias && numero(dias[1]) >= 1) return { tipo: 'dias', dias: numero(dias[1]) }
   const veces = new RegExp(`^(?:tras )?${RE_NUMERO} (?:vez|veces)$`).exec(t)
   if (veces && numero(veces[1]) >= 1) return { tipo: 'veces', veces: numero(veces[1]) }
-  const d = /^(?:el )?dia (\d+)$/.exec(t)
-  return d && Number(d[1]) >= 1 ? { tipo: 'dia', dia: Number(d[1]) } : null
+  const d = /^(?:(?:hasta )?el )?dia (\d+)$/.exec(t)
+  if (d && Number(d[1]) >= 1) return { tipo: 'dia', dia: Number(d[1]) }
+  const f = leerFecha(v.trim().replace(/^hasta\s+/i, ''))
+  return f ? { tipo: 'fecha', ...f } : null
 }
 
 function leerMomento(v: string): MomentoDia | null {
@@ -137,22 +155,33 @@ export function leerCalendarioMision(l: LineasCalendario): CalendarioMision | nu
   return { empieza, repite, acaba, momento, dudas }
 }
 
+/** The defaults, for an event of a scene that says nothing of when: today, one day */
+export const calendarioPorDefecto = (): CalendarioMision => ({ empieza: { tipo: 'aceptar', dias: 0 }, repite: null, acaba: { tipo: 'dias', dias: 1 }, momento: null, dudas: [] })
+
 const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`
 
-/** «Al día siguiente de aceptarla · un día · al anochecer», «Al aceptarla · cada día · hasta cumplirla · al anochecer» */
-export function textoCalendarioMision(c: CalendarioMision): string {
+const plural = (d: string) => (d.endsWith('s') ? d : `${d}s`)
+
+/**
+ * «Al día siguiente de aceptarla · un día · al anochecer», «El primer cines tras aceptarla · los peltes · sin plazo» (with the weekday
+ * names of the campaign's calendar, `semana`; lunes … domingo by default). `deEvento`: an event of a scene, which counts from today
+ */
+export function textoCalendarioMision(c: CalendarioMision, semana: readonly string[] = DIAS_SEMANA, deEvento = false): string {
   const e = c.empieza
+  const tras = deEvento ? 'de hoy' : 'de aceptarla'
   const inicio = e.tipo === 'dia' ? `El día ${e.dia}`
-    : e.tipo === 'semana' ? `El primer ${DIAS_SEMANA[e.diaSemana]}`
-    : e.dias === 0 ? 'Al aceptarla' : e.dias === 1 ? 'Al día siguiente de aceptarla' : `A los ${dias(e.dias)} de aceptarla`
+    : e.tipo === 'fecha' ? `El ${e.dia} de ${e.mes}`
+    : e.tipo === 'semana' ? `El primer ${semana[e.diaSemana]} ${deEvento ? 'después de hoy' : 'tras aceptarla'}`
+    : e.dias === 0 ? (deEvento ? 'Hoy' : 'Al aceptarla') : e.dias === 1 ? `Al día siguiente ${tras}` : `A los ${dias(e.dias)} ${tras}`
   const r = c.repite
-  const repite = !r ? '' : r.diaSemana !== null ? `los ${DIAS_SEMANA[r.diaSemana].replace(/^(sábado|domingo)$/, '$1s')}`
+  const repite = !r ? '' : r.diaSemana !== null ? `los ${plural(semana[r.diaSemana])}`
     : r.cada === 1 ? 'cada día' : r.cada === 7 ? 'cada semana' : `cada ${dias(r.cada)}`
   const a = c.acaba
   const fin = a.tipo === 'dias' ? (a.dias === 1 && !r ? 'un día' : `durante ${dias(a.dias)}`)
     : a.tipo === 'veces' ? `${a.veces} ${a.veces === 1 ? 'vez' : 'veces'}`
     : a.tipo === 'dia' ? `hasta el día ${a.dia}`
-    : a.tipo === 'cumplirse' ? 'hasta cumplirla' : 'sin plazo'
+    : a.tipo === 'fecha' ? `hasta el ${a.dia} de ${a.mes}`
+    : a.tipo === 'cumplirse' ? (deEvento ? 'hasta cerrarlo' : 'hasta cumplirla') : 'sin plazo'
   return [inicio, repite, fin, c.momento ? MOMENTO_TEXTO[c.momento] : ''].filter(Boolean).join(' · ')
 }
 
@@ -163,31 +192,64 @@ export interface PropuestaEvento {
   hasta: number | null
   cadaDias: number | null
   momento: MomentoDia | null
-  /** Days after the acceptance it starts, when it counts from it (the event moves when the crew accepts the notice); null = fixed */
-  alAceptar: number | null
+  /** When it counts from the acceptance of its notice (the event moves when the crew accepts it); null = fixed days */
+  alAceptar: AlAceptar | null
+  /** Dates it could not place («3 de Lers» without the book's calendar, or a month it does not have): the defaults stand for them */
+  dudas: string[]
 }
 
 /**
- * Turns a mission's calendar into an event, counting from `hoy` (the day it is added to the board) with the weekday of day 1 of the crew's
- * calendar (`inicioSemana`, 0 = lunes). A repetition by weekday starts on the first such day; one that ends before its second time is a
- * single day
+ * Turns a mission's calendar into an event, counting from `hoy` (the day it is added to the board, taken as the day the crew accepts it)
+ * with the crew's calendar (`cal`: weekday of day 1 and, for dates, the world's calendar and the date of day 1).
+ * - «empieza: cines» is the first cines after the day of acceptance, never that same day; when the crew accepts later, it moves.
+ * - A repetition by weekday starts on the first such day, counting the day it starts («repite: los peltes» alone: from the acceptance on).
+ * - A repetition that ends before its second time is a single day.
+ * `deAviso` false: an event of a scene with no notice, which counts from today and never moves (`alAceptar` null)
  */
-export function proponerEvento(c: CalendarioMision, hoy: number, inicioSemana: number): PropuestaEvento {
-  const diaSemana = (d: number) => (((inicioSemana + d - 1) % 7) + 7) % 7
-  const primero = (base: number, ds: number) => base + ((((ds - diaSemana(base)) % 7) + 7) % 7)
+export function proponerEvento(c: CalendarioMision, hoy: number, cal: CalVista, deAviso = true): PropuestaEvento {
+  const dudas: string[] = []
+  const primero = (base: number, ds: number) => base + ((((ds - diaSemanaDe(cal, base)) % 7) + 7) % 7)
+  const fecha = (f: { dia: number; mes: string }, desde: number, que: string): number | null => {
+    const mes = mesDeNombre(cal.mundo, f.mes)
+    const d = mes >= 0 ? diaDeFecha(cal, desde, f.dia, mes) : null
+    if (d === null) {
+      dudas.push(!cal.mundo || !cal.fechaInicio
+        ? `${que}: ${f.dia} de ${f.mes} (el calendario de la banda no tiene fecha: ponla en Calendario › Ajustar)`
+        : `${que}: ${f.dia} de ${f.mes} (no es una fecha del calendario de esta era)`)
+    }
+    return d
+  }
   const e = c.empieza
-  let desde = e.tipo === 'aceptar' ? hoy + e.dias : e.tipo === 'dia' ? e.dia : primero(hoy, e.diaSemana)
-  const alAceptar = e.tipo === 'aceptar' ? e.dias : null
-  if (c.repite?.diaSemana != null) desde = primero(desde, c.repite.diaSemana)
+  let desde: number
+  let alAceptar: AlAceptar | null = null
+  if (e.tipo === 'dia') desde = e.dia
+  else if (e.tipo === 'fecha') desde = fecha(e, hoy, 'empieza') ?? hoy
+  else if (e.tipo === 'semana') {
+    // The first such weekday after the day of acceptance
+    desde = primero(hoy + 1, e.diaSemana)
+    alAceptar = { dias: 1, diaSemana: e.diaSemana }
+  } else {
+    desde = hoy + e.dias
+    alAceptar = { dias: e.dias, diaSemana: null }
+  }
+  const rs = c.repite?.diaSemana ?? null
+  if (rs !== null) {
+    desde = primero(desde, rs)
+    // Counting from the acceptance, the repetition's weekday wins (with «empieza: cines» and «repite: los peltes», from the day after)
+    if (alAceptar) alAceptar = { dias: alAceptar.dias, diaSemana: rs }
+  }
   let cadaDias = c.repite?.cada ?? null
   const a = c.acaba
   let hasta = a.tipo === 'dias' ? desde + a.dias - 1
     : a.tipo === 'veces' ? desde + (a.veces - 1) * (cadaDias ?? 0)
     : a.tipo === 'dia' ? Math.max(a.dia, desde)
+    : a.tipo === 'fecha' ? fecha(a, desde, 'acaba')
     : null
+  // A date it cannot place: a single time stays one day, a repetition goes on
+  if (a.tipo === 'fecha' && hasta === null && cadaDias === null) hasta = desde
   if (cadaDias !== null && hasta !== null && hasta < desde + cadaDias) {
     cadaDias = null
     hasta = desde
   }
-  return { desde, hasta, cadaDias, momento: c.momento, alAceptar }
+  return { desde, hasta, cadaDias, momento: c.momento, alAceptar: deAviso ? alAceptar : null, dudas }
 }

@@ -13,25 +13,26 @@ import { perjuiciosActivos, type BandaEstado, type BandaSecretos } from '../band
 import { insigniaEvento, useBandaPantalla } from './bandaPantalla'
 import { PerjuiciosActivos } from '../banda/PerjuiciosActivos'
 import {
-  MOMENTO, cuandoEvento, eventoDeMision, eventosVistos, fechaTexto, pendientes, quedaTexto, solapesDelDia,
+  MOMENTO, cuandoEvento, eventoDeMision, eventosVistos, fechaTexto, minuscula, pendientes, quedaTexto, solapesDelDia,
 } from '../banda/calendario'
+import { useCalVista } from '../banda/useCalendarioMundo'
 
 /** Events the card lists */
 const MAX_EVENTOS = 4
 
 /** The deadline of a mission of the GM screen on the crew's calendar (an event whose «Misión de la pantalla» is its group) */
 export function PlazoMision({ banda, secretos, grupo }: { banda: BandaEstado; secretos: BandaSecretos; grupo: string }) {
+  const cal = useCalVista(banda.calendario)
   const v = eventoDeMision(banda, secretos, grupo)
   if (!v) return null
-  const { texto, tono } = insigniaEvento(v, banda.calendario)
+  const { texto, tono } = insigniaEvento(v, cal)
   return <Badge tone={tono}>{texto}</Badge>
 }
 
 export function TarjetaBanda({ cId }: { cId: number }) {
   const datos = useBandaPantalla(cId)
   if (!datos) return null
-  const { banda, secretos } = datos
-  const cal = banda.calendario
+  const { banda, secretos, cal } = datos
   const hoy = cal.dia
   const perjuicios = perjuiciosActivos(banda)
   const vistos = eventosVistos(banda, secretos)
@@ -54,7 +55,7 @@ export function TarjetaBanda({ cId }: { cId: number }) {
       </header>
       {proximos.length > 0 && (
         <section style={{ display: 'grid', gap: 6 }}>
-          <h4 style={{ fontSize: fs.sm, fontWeight: 650, color: c.text }}>Hoy es el {fechaTexto(cal, hoy).toLowerCase()}</h4>
+          <h4 style={{ fontSize: fs.sm, fontWeight: 650, color: c.text }}>Hoy es el {minuscula(fechaTexto(cal, hoy))}</h4>
           {solapesHoy.size > 0 && (
             <p style={{ display: 'flex', gap: 6, fontSize: fs.sm, color: tone.rubi.fg }}>
               <AlertTriangle size={15} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} /> Hoy hay eventos a la misma hora.

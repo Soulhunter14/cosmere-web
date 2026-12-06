@@ -87,3 +87,12 @@ export function calendarioDeMision(s: SituacionMision): CalendarioMision | null 
   }
   return null
 }
+
+/** What the guion says the mission's notice tells (`aviso:` under its `# Grupo`), from the first of its scenes that has it; '' = nothing */
+export function avisoDeGuion(s: SituacionMision): string {
+  for (const e of [...s.enReserva, ...s.enSesion, ...s.archivadas]) {
+    const a = leerEscena(e.md).aviso
+    if (a) return a
+  }
+  return ''
+}

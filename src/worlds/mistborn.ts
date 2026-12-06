@@ -14,6 +14,10 @@ import { iconoCaminoMetal, iconoHumano, iconoKandra, iconoSangreKoloss } from '.
 import { MISTBORN_TOPICS } from './mistborn.topics'
 import { conEstadosDelMundo } from './estados'
 
+/** The weekdays of Scadrial in both eras (Guía del mundo, PDF 28 and 34) */
+const DIAS_METALES = ['hies', 'aces', 'estes', 'peltes', 'cines', 'lates', 'cobes']
+const CORTOS_METALES = ['Hi', 'Ac', 'Es', 'Pe', 'Ci', 'La', 'Co']
+
 export const MISTBORN: WorldConfig = {
   id: 'mistborn',
   nombre: 'Nacidos de la bruma',
@@ -167,6 +171,23 @@ export const MISTBORN: WorldConfig = {
   originales: { cargar: () => import('../data/originales/mistborn.json').then((m) => m.default as ManifiestoOriginales) },
   // «La banda»: organizations, refuges and upgrades of cap. 8 (L.297-301 / PDF 303-307) plus our table rules (docs/banda/propuesta.md)
   banda: { cargar: () => import('../data/mistborn/banda').then((m) => m.CATALOGO_BANDA_MISTBORN) },
+  // The calendars of the Guía del mundo: weekdays named after seven metals, whose order is all the book gives (hies = lunes … cobes =
+  // domingo [inferido], approved by Xavi on 6 Dec 2026)
+  calendario: {
+    era1: {
+      diasSemana: DIAS_METALES, cortos: CORTOS_METALES,
+      meses: ['Primer Mes', 'Segundo Mes', 'Tercer Mes', 'Cuarto Mes', 'Quinto Mes', 'Sexto Mes', 'Séptimo Mes', 'Octavo Mes'],
+      diasMes: 28, sufijoAnio: 'IF', fuente: 'Guía del mundo, «Calendario», PDF 28',
+    },
+    era2: {
+      diasSemana: DIAS_METALES, cortos: CORTOS_METALES,
+      meses: [
+        'Lers', 'Kels', 'Marsh', 'Doxil', 'Hammondar', 'Tenson', 'Alcett', 'Lestib',
+        'Belsdret', 'Cladence', 'Voluntademare', 'Brisonio', 'Vinuarch', 'Elendre', 'Tindwylure', 'Saziembre',
+      ],
+      diasMes: 23, sufijoAnio: 'PC', fuente: 'Guía del mundo, «Calendario» y «Meses y festividades del Post-Catacendro», PDF 34',
+    },
+  },
   // The Cosmere conditions plus Desprovisto and Mermado (L.310-311 / PDF 316-317)
   estados: conEstadosDelMundo([
     { id: 'desprovisto', nombre: 'Desprovisto', resumen: 'No puede usar el poder indicado ni sus talentos. Se elimina con «Beber vial».', valor: 'Poder, p. ej. Oro' },

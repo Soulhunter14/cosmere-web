@@ -9,23 +9,18 @@ import { foldText } from '../../lib/catalogo'
 import {
   avisoCerrado, eventoAbierto, nuevoId, recortarEventos,
   type Aviso, type BandaCalendario, type BandaEstado, type BandaSecretos, type EnlaceEvento, type EstadoEvento, type EventoCalendario,
-  type EventoPrivado, type MomentoDia,
+  type AlAceptar, type EventoPrivado, type FechaLibro, type MomentoDia,
 } from './estado'
 import { ErrorBanda, anotar, caducarCartel, nombreAviso, type CtxBanda, type DocBanda, type OpBanda } from './operaciones'
+import { diaSemana, diasDeSemana, fechaCorta, fechaMas, fechaTexto, minuscula, nombreDia, type CalVista } from './fechas'
 
 // ─── Days ──────────────────────────────────────────────────────────────────
 
-export const DIAS_SEMANA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const
-export const DIAS_CORTOS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const
-
-/** Weekday of a calendar day: 0 = lunes … 6 = domingo */
-export const diaSemana = (cal: Pick<BandaCalendario, 'inicioSemana'>, dia: number) => (((cal.inicioSemana + dia - 1) % 7) + 7) % 7
-
-/** «jueves» */
-export const nombreDia = (cal: Pick<BandaCalendario, 'inicioSemana'>, dia: number) => DIAS_SEMANA[diaSemana(cal, dia)]
-
-/** «Día 4 · jueves» */
-export const fechaTexto = (cal: Pick<BandaCalendario, 'inicioSemana'>, dia: number) => `Día ${dia} · ${nombreDia(cal, dia)}`
+// Weekday names and dates (with the book's calendar of the world, when it has one) live in fechas.ts
+export {
+  DIAS_CORTOS, DIAS_SEMANA, cortosDeSemana, diaSemana, diasDeSemana, fechaCorta, fechaLarga, fechaTexto, minuscula, nombreDia, primerDiaSemana,
+  type CalVista,
+} from './fechas'
 
 /** «hoy», «mañana», «ayer», «en 3 días», «hace 2 días» */
 export function cuando(dia: number, hoy: number): string {
@@ -40,7 +35,7 @@ export function cuando(dia: number, hoy: number): string {
 export const diasTexto = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`
 
 /** Days from today to the Monday after `semanas` weeks: «Pasar semanas» always ends on a Monday (from a Monday, a whole week) */
-export const diasHastaLunes = (cal: BandaCalendario, semanas: number) => 7 - diaSemana(cal, cal.dia) + 7 * (Math.max(1, semanas) - 1)
+export const diasHastaLunes = (cal: Pick<BandaCalendario, 'inicioSemana' | 'dia'>, semanas: number) => 7 - diaSemana(cal, cal.dia) + 7 * (Math.max(1, semanas) - 1)
 
 /** The part of the day as a badge or in a date («Por la mañana»: «Mañana» alone reads as «tomorrow» next to the days) */
 export const MOMENTO: Record<MomentoDia, string> = { manana: 'Por la mañana', tarde: 'Por la tarde', anochecer: 'Al anochecer', noche: 'De noche' }
@@ -152,19 +147,26 @@ export function nombreEnlace(enlace: EnlaceEvento | null, banda: BandaEstado): s
     const a = banda.cartel.find((x) => x.id === enlace.id)
     return a ? nombreAviso(a) : null
   }
+  if (enlace.tipo === 'contacto') {
+    const k = banda.contactos.find((x) => x.id === enlace.id)
+    return k ? k.nombre : null
+  }
   const m = banda.metas.find((x) => x.id === enlace.id)
   return m ? `Meta: ${m.titulo}` : null
 }
 
-/** «Día 7», «Del día 3 al 7», «Desde el día 4 · jueves, sin plazo», «Cada 7 días desde el día 4 hasta el 25» (and the part of the day) */
-export function cuandoEvento(e: EventoCalendario, cal: BandaCalendario, hasta: number | null = e.hasta): string {
+/**
+ * «Día 7 · domingo», «Del día 3 al día 7», «Desde el día 4 · jueves, sin plazo», «Cada jueves desde el día 4 hasta el día 25» (and the part
+ * of the day); with the book's dates, «estes, 12 de Primer Mes», «Del 3 de Lers al 7 de Lers»…
+ */
+export function cuandoEvento(e: EventoCalendario, cal: CalVista, hasta: number | null = e.hasta): string {
   const parte = e.momento ? ` · ${MOMENTO[e.momento].toLowerCase()}` : ''
   if (e.cadaDias !== null) {
     const cada = e.cadaDias === 7 ? `Cada ${nombreDia(cal, e.desde)}` : `Cada ${diasTexto(e.cadaDias)}`
-    return `${cada} desde el día ${e.desde}${hasta !== null ? ` hasta el ${hasta}` : ''}${parte}`
+    return `${cada} desde el ${fechaCorta(cal, e.desde)}${hasta !== null ? ` hasta el ${fechaCorta(cal, hasta)}` : ''}${parte}`
   }
-  if (hasta === null) return `Desde el ${fechaTexto(cal, e.desde).toLowerCase()}, sin plazo${parte}`
-  return (e.desde === hasta ? fechaTexto(cal, e.desde) : `Del día ${e.desde} al ${hasta}`) + parte
+  if (hasta === null) return `Desde el ${minuscula(fechaTexto(cal, e.desde))}, sin plazo${parte}`
+  return (e.desde === hasta ? fechaTexto(cal, e.desde) : `Del ${fechaCorta(cal, e.desde)} al ${fechaCorta(cal, hasta)}`) + parte
 }
 
 /** What is left of an event, from `hoy`: «Hoy», «Mañana», «En 3 días», «Quedan 2 días», «Último día», «Vencido» */
@@ -244,8 +246,8 @@ export function llevarCalendarioA(doc: DocBanda, nuevoDia: number, ctx: CtxBanda
 }
 
 /** «día 4 (jueves) → día 7 (domingo)» */
-export const tramoTexto = (cal: BandaCalendario, antes: number, despues: number) =>
-  `día ${antes} (${nombreDia(cal, antes)}) → día ${despues} (${nombreDia(cal, despues)})`
+export const tramoTexto = (cal: CalVista, antes: number, despues: number) =>
+  `${minuscula(fechaTexto(cal, antes))} → ${minuscula(fechaTexto(cal, despues))}`
 
 /** Days pass (the director): only the calendar and the board's deadlines; wages, works and the market move with «Pasar semanas» */
 export const pasarDias = (dias: number): OpBanda => (doc, ctx) => {
@@ -256,7 +258,7 @@ export const pasarDias = (dias: number): OpBanda => (doc, ctx) => {
     ...despues,
     banda: anotar(despues.banda, ctx, {
       tipo: 'calendario', actor: { tipo: 'director', nombre: ctx.autor },
-      motivo: `${dias === 1 ? 'Pasa 1 día' : `Pasan ${dias} días`}: ${tramoTexto(cal, cal.dia, cal.dia + dias)}`,
+      motivo: `${dias === 1 ? 'Pasa 1 día' : `Pasan ${dias} días`}: ${tramoTexto({ ...cal, mundo: ctx.mundo }, cal.dia, cal.dia + dias)}`,
     }),
   }
 }
@@ -297,15 +299,21 @@ function moverAbierto(doc: DocBanda, delta: number): DocBanda {
  * The director sets the day the story is on and which weekday day 1 was. It is a correction, not time passing: nothing expires, so
  * what is still open (pending events, deadlines of notices and drafts) moves with the day and keeps the days it had left
  */
-export const ajustarCalendario = (dia: number, inicioSemana: number): OpBanda => (doc, ctx) => {
+export const ajustarCalendario = (dia: number, inicioSemana: number, fechaHoy: FechaLibro | null = null): OpBanda => (doc, ctx) => {
   if (!Number.isInteger(dia) || dia < 1) throw new ErrorBanda('El día es un número del 1 en adelante.')
   if (!Number.isInteger(inicioSemana) || inicioSemana < 0 || inicioSemana > 6) throw new ErrorBanda('Elige el día de la semana.')
+  const m = ctx.mundo
+  if (fechaHoy && (!m || !Number.isInteger(fechaHoy.anio) || fechaHoy.mes < 0 || fechaHoy.mes >= m.meses.length || fechaHoy.dia < 1 || fechaHoy.dia > m.diasMes)) {
+    throw new ErrorBanda('Esa fecha no existe en el calendario de esta era.')
+  }
   const delta = dia - doc.banda.calendario.dia
   const movido = delta === 0 ? doc : moverAbierto(doc, delta)
-  const cal: BandaCalendario = { ...movido.banda.calendario, dia, inicioSemana }
+  // The book's date of today gives the date of day 1
+  const fechaInicio = fechaHoy && m ? fechaMas(fechaHoy, -(dia - 1), m) : null
+  const cal: BandaCalendario = { ...movido.banda.calendario, dia, inicioSemana, fechaInicio }
   return {
     ...movido,
-    banda: anotar({ ...movido.banda, calendario: cal }, ctx, { tipo: 'calendario', motivo: `Calendario ajustado: hoy es el ${fechaTexto(cal, dia).toLowerCase()}` }),
+    banda: anotar({ ...movido.banda, calendario: cal }, ctx, { tipo: 'calendario', motivo: `Calendario ajustado: hoy es el ${minuscula(fechaTexto({ ...cal, mundo: ctx.mundo }, dia))}` }),
   }
 }
 
@@ -340,7 +348,10 @@ const limpiarEvento = (d: DatosEvento) => {
 
 const limpiarPrivadoEvento = (p: EventoPrivado, d: ReturnType<typeof limpiarEvento>): EventoPrivado => {
   if (p.hastaReal !== null && (!Number.isInteger(p.hastaReal) || p.hastaReal < 1)) throw new ErrorBanda('El último día real es un día del calendario.')
-  if (p.alAceptar !== null && (!Number.isInteger(p.alAceptar) || p.alAceptar < 0)) throw new ErrorBanda('Los días tras aceptar el aviso van del 0 en adelante.')
+  const a = p.alAceptar
+  if (a !== null && (!Number.isInteger(a.dias) || a.dias < 0 || (a.diaSemana !== null && (!Number.isInteger(a.diaSemana) || a.diaSemana < 0 || a.diaSemana > 6)))) {
+    throw new ErrorBanda('Los días tras aceptar el aviso van del 0 en adelante.')
+  }
   return {
     notas: p.notas.trim(), siCaduca: p.siCaduca.trim(), siCambia: p.siCambia.trim(), mision: p.mision.trim(),
     // A real last day only makes sense for an event that does not repeat and has an end, and when it differs from the announced one
@@ -384,7 +395,7 @@ const conPrivado = (doc: DocBanda, id: string, p: EventoPrivado | null): DocBand
 }
 
 /** «Inspección del Registro (día 7)» */
-const nombreEvento = (e: EventoCalendario, cal: BandaCalendario) => `${e.titulo} (${cuandoEvento(e, cal).toLowerCase()})`
+const nombreEvento = (e: EventoCalendario, cal: CalVista) => `${e.titulo} (${minuscula(cuandoEvento(e, cal))})`
 
 /**
  * Saves an event and its private part (the director): a new one when no event has that id (the sheet fixes the id when it opens, so
@@ -399,7 +410,7 @@ export const guardarEvento = (datos: DatosEvento, privado: EventoPrivado, id: st
     : { id, ...d, estado: 'pendiente', desenlace: '', creadoEn: ctx.ahora, cerradoEn: null }
   let r = conPrivado(colocar(doc, id, evento, oculto), id, limpiarPrivadoEvento(privado, d))
   if (!oculto && (!previo || previo.oculto)) {
-    r = { ...r, banda: anotar(r.banda, ctx, { tipo: 'calendario', objetivo: evento.titulo, motivo: `En el calendario: ${nombreEvento(evento, r.banda.calendario)}` }) }
+    r = { ...r, banda: anotar(r.banda, ctx, { tipo: 'calendario', objetivo: evento.titulo, motivo: `En el calendario: ${nombreEvento(evento, { ...r.banda.calendario, mundo: ctx.mundo })}` }) }
   }
   return r
 }
@@ -413,7 +424,7 @@ export const cambiarVisibilidadEvento = (id: string, oculto: boolean): OpBanda =
   const evento: EventoCalendario = oculto ? { ...previo.evento, estado: 'pendiente', desenlace: '', cerradoEn: null } : previo.evento
   const r = colocar(doc, id, evento, oculto)
   if (oculto) return r
-  return { ...r, banda: anotar(r.banda, ctx, { tipo: 'calendario', objetivo: evento.titulo, motivo: `En el calendario: ${nombreEvento(evento, r.banda.calendario)}` }) }
+  return { ...r, banda: anotar(r.banda, ctx, { tipo: 'calendario', objetivo: evento.titulo, motivo: `En el calendario: ${nombreEvento(evento, { ...r.banda.calendario, mundo: ctx.mundo })}` }) }
 }
 
 /** The director closes an event: it happened or the crew made it, it was lost, or it became something else */
@@ -448,7 +459,7 @@ export const posponerEvento = (id: string, dias: number): OpBanda => (doc, ctx) 
   let r = colocar(doc, id, evento, previo.oculto)
   if (p && p.hastaReal !== null) r = conPrivado(r, id, { ...p, hastaReal: p.hastaReal + dias })
   if (previo.oculto) return r
-  return { ...r, banda: anotar(r.banda, ctx, { tipo: 'calendario', objetivo: e.titulo, motivo: `Se aplaza ${diasTexto(dias)}: ${nombreEvento(evento, r.banda.calendario)}` }) }
+  return { ...r, banda: anotar(r.banda, ctx, { tipo: 'calendario', objetivo: e.titulo, motivo: `Se aplaza ${diasTexto(dias)}: ${nombreEvento(evento, { ...r.banda.calendario, mundo: ctx.mundo })}` }) }
 }
 
 /** An event (published or a draft) disappears with its private part */
@@ -458,6 +469,12 @@ export const borrarEvento = (id: string): OpBanda => (doc, ctx) => {
   const r = conPrivado(colocar(doc, id, null, previo.oculto), id, null)
   if (previo.oculto) return r
   return { ...r, banda: anotar(r.banda, ctx, { tipo: 'calendario', objetivo: previo.evento.titulo, motivo: `Quitado del calendario: ${previo.evento.titulo}` }) }
+}
+
+/** «al día siguiente», «3 días después», «el primer cines después»: when an event that counts from the acceptance starts */
+export function textoAlAceptar(a: AlAceptar, cal: CalVista): string {
+  if (a.diaSemana !== null) return `el primer ${diasDeSemana(cal)[a.diaSemana]} ${a.dias === 0 ? 'desde ese día' : 'después'}`
+  return a.dias === 0 ? 'ese mismo día' : a.dias === 1 ? 'al día siguiente' : `${diasTexto(a.dias)} después`
 }
 
 /** An empty private part, for a new event */

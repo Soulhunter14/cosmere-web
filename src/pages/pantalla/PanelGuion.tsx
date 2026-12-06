@@ -32,6 +32,7 @@ import { ALTO_MIN_ESCENA, BAJO_LA_BARRA, irAEscena } from './escenas'
 import { devolverAReserva, escenasDeMision, meterEnReserva, misionEnSesion, type MisionEnSesion } from './reserva'
 import { HojaReserva } from './PanelReserva'
 import { MisionesEscena } from './MisionesEscena'
+import { EventosEscena } from './EventosEscena'
 import { DecisionGuion } from './DecisionGuion'
 import { DialogoTerminarSesion } from './SesionCreacion'
 import { useAccionesSesionCreacion } from './sesionCreacionAcciones'
@@ -557,6 +558,7 @@ function DetalleGuion({
       {e.secciones.map((s, k) => <SeccionGuion key={`${s.titulo}-${k}`} seccion={s} escenaId={esc.id} e={e} escala={escala} />)}
       {e.enemigos.length > 0 && <EnemigosEscena esc={esc} e={e} />}
       {e.misiones.length > 0 && <MisionesEscena misiones={e.misiones} />}
+      {e.eventos.length > 0 && <EventosEscena eventos={e.eventos} />}
 
       <nav aria-label="Escenas vecinas" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
         <Button size="sm" variant="ghost" icon={<ChevronLeft size={16} aria-hidden />} disabled={!anterior} onClick={() => anterior && ir(anterior.id)}>

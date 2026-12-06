@@ -24,6 +24,8 @@ import type { DecisionSuceso } from './estado'
 import type { CtxBanda, DocBanda, OpBanda } from './operaciones'
 import { conSigno, textoSuave, tonoProbabilidad, useEjecutar } from './etiquetas'
 import { fechaTexto } from './calendario'
+import { primerDiaSemana } from './fechas'
+import { useCalVista } from './useCalendarioMundo'
 
 const titulo = { fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, color: c.text } as const
 
@@ -71,6 +73,7 @@ export function SemanasSheet({ onClose, doc, catalogo, era, crearCtx, dinero, ap
   const { error, ejecutar } = useEjecutar(aplicar)
   const previa = useMemo(() => simularSemanas(doc, crearCtx(), semanas, contexto).resumen, [doc, crearCtx, semanas, contexto])
   const resumen = resultado?.resumen ?? previa
+  const cal = useCalVista(doc.banda.calendario)
 
   /** Applies `n` weeks with the black market's dice and, when rolled, the events; then shows what happened */
   const terminar = (n: number, tiradas: TiradasMercado, sucesos?: SucesosDeLaPasada) => {
@@ -266,11 +269,11 @@ export function SemanasSheet({ onClose, doc, catalogo, era, crearCtx, dinero, ap
             <section>
               <h3 style={{ ...titulo, marginBottom: 6 }}>Calendario</h3>
               <p style={{ fontSize: fs.sm, color: c.text, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {fechaTexto(doc.banda.calendario, resumen.calendario.antes)}
+                {fechaTexto(cal, resumen.calendario.antes)}
                 <ArrowRight size={15} aria-hidden style={{ color: c.subtle }} />
-                <strong>{fechaTexto(doc.banda.calendario, resumen.calendario.despues)}</strong>
+                <strong>{fechaTexto(cal, resumen.calendario.despues)}</strong>
               </p>
-              <p style={{ ...textoSuave, fontSize: fs.xs }}>Las semanas siempre terminan en lunes.</p>
+              <p style={{ ...textoSuave, fontSize: fs.xs }}>Las semanas siempre terminan en {primerDiaSemana(cal)}.</p>
               {resumen.calendario.vencen.length > 0 && (
                 <p style={{ ...textoSuave, marginTop: 4 }}>
                   Vencen (decides en el calendario): {resumen.calendario.vencen.join(', ')}

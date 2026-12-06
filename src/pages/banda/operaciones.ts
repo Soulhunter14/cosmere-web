@@ -10,6 +10,7 @@
 import type { Era } from '../../types'
 import { enEra, type CatalogoBanda, type MejoraOrganizacionDef } from '../../lib/banda/tipos'
 import { isAvailable } from '../../worlds'
+import type { CalendarioMundo } from '../../worlds/types'
 import {
   MAX_REGISTRO, avisoCerrado, bandaNueva, eventoAbierto, juntarEnAlmacen, loteCerrado, metaCumplida, nombreLote, nuevoId, recortarCartel, recortarEventos,
   type EventoCalendario, type EventoPrivado,
@@ -30,6 +31,8 @@ export interface CtxBanda {
   ahora: string
   catalogo: CatalogoBanda
   era: Era | null
+  /** The book's calendar of the campaign's era (WorldConfig.calendario), for the dates the ledger writes; null = lunes … domingo */
+  mundo: CalendarioMundo | null
   /** Writes an amount with the world's currency («50 ar») */
   dinero: (valor: number) => string
 }
@@ -1040,8 +1043,12 @@ function moverAlAceptar(doc: DocBanda, id: string): DocBanda {
   for (const e of eventosDeAviso(doc, id)) {
     const p = doc.secretos.calendario.privados[e.id]
     if (!p || p.alAceptar === null) continue
-    const base = hoy + p.alAceptar
-    const desde = e.cadaDias !== null && e.cadaDias % 7 === 0 ? base + ((((e.desde - base) % 7) + 7) % 7) : base
+    const base = hoy + p.alAceptar.dias
+    // The first such weekday from `base` on; a weekly event without one keeps its own weekday
+    const semana = doc.banda.calendario.inicioSemana
+    const desde = p.alAceptar.diaSemana !== null
+      ? base + ((((p.alAceptar.diaSemana - (semana + base - 1)) % 7) + 7) % 7)
+      : e.cadaDias !== null && e.cadaDias % 7 === 0 ? base + ((((e.desde - base) % 7) + 7) % 7) : base
     const d = desde - e.desde
     delta ??= d
     cambios.set(e.id, { ...e, desde, hasta: e.hasta === null ? null : e.hasta + d })

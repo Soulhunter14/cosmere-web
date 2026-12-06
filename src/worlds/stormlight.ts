@@ -85,6 +85,8 @@ export const STORMLIGHT: WorldConfig = {
   originales: { cargar: () => import('../data/originales/stormlight.json').then((m) => m.default as ManifiestoOriginales) },
   // No crew sheet in Stormlight for now (docs/banda/propuesta.md, D9)
   banda: null,
+  // No crew calendar without a crew sheet
+  calendario: null,
   // The Cosmere conditions plus Empoderado (Puente Nueve, conditions table; Ylt's Third Ideal in Caminapiedras)
   estados: conEstadosDelMundo([
     { id: 'empoderado', nombre: 'Empoderado', resumen: 'Hasta el final de la escena: ventaja en todas las pruebas y recupera la Investidura al máximo.' },

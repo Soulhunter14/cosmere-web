@@ -205,10 +205,30 @@ export interface WorldConfig {
    */
   banda: { cargar: () => Promise<CatalogoBanda> } | null
   /**
+   * The in-world calendar of each era, as the book gives it: the crew's calendar names its weekdays and writes its dates with it, and
+   * the scripts of the GM screen can write those names. A world (or era) without one counts weeks from lunes to domingo, with no dates
+   */
+  calendario: Partial<Record<Era, CalendarioMundo>> | null
+  /**
    * Guided character creation (`features.creacionGuiada`): the steps the director releases one by one, in order. Their ids are the field
    * ids of the API (`IWorldRules.PasosCreacion`), so adding a step is one line here and one there; `null` = the world creates characters as always
    */
   creacion: { pasos: PasoCreacion[] } | null
+}
+
+/** A calendar of the book: seven weekdays, months of the same length and a year counted from an epoch */
+export interface CalendarioMundo {
+  /** The seven weekdays in order (the first one is day 0 of the crew calendar's `inicioSemana`) */
+  diasSemana: string[]
+  /** Short names for the header of the grid, in the same order */
+  cortos: string[]
+  /** The months in order, with their book capitalization */
+  meses: string[]
+  diasMes: number
+  /** What follows the year («1023 IF») */
+  sufijoAnio: string
+  /** Where the book gives it */
+  fuente: string
 }
 
 /** One option of a creation step that is a choice (`creacion:<clave>`) */

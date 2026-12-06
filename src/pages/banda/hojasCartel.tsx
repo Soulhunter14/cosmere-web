@@ -9,7 +9,8 @@ import { c, fs } from '../../theme'
 import { nuevoId, type Aviso, type AvisoPrivado, type BandaCalendario, type Contacto, type MetaBanda, type TipoAviso, type VerdadRumor } from './estado'
 import { useMisionesPantalla } from './useMisionesPantalla'
 import { enlaceDeValor, hitosElegibles, valorHito } from './misiones'
-import { cuando, nombreDia } from './calendario'
+import { cuando, fechaTexto, minuscula } from './calendario'
+import { useCalVista } from './useCalendarioMundo'
 import {
   anadirPista, cerrarAviso, editarAviso, guardarBorrador, publicarAviso, type DatosAviso, type DatosPrivadosAviso, type OpBanda,
 } from './operaciones'
@@ -43,6 +44,7 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, m
   aplicar: (op: OpBanda) => void
 }) {
   const [id] = useState(() => aviso?.id ?? nuevoId())
+  const cal = useCalVista(calendario)
   const [hito, setHito] = useState(valorHito(aviso?.hito ?? null))
   const [mision, setMision] = useState(privado?.mision ?? '')
   const misiones = useMisionesPantalla(campaignId)
@@ -156,7 +158,7 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, m
         <div style={{ display: 'grid', gap: 14, paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
           <Field
             label="Último día del plazo"
-            hint={`Un día del calendario de la banda: hoy es el ${nombreDia(calendario, calendario.dia)} día ${calendario.dia}. Cuando pasa ese día, si nadie lo ha aceptado, caduca. Vacío: sin plazo.`}
+            hint={`Un día del calendario de la banda: hoy es el ${minuscula(fechaTexto(cal, cal.dia))}. Cuando pasa ese día, si nadie lo ha aceptado, caduca. Vacío: sin plazo.`}
           >
             <Input
               inputMode="numeric"
@@ -167,7 +169,7 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, m
           </Field>
           {plazo.trim() && Number(plazo) >= 1 && (
             <p style={{ fontSize: fs.xs, color: c.muted, marginTop: -8 }}>
-              El {nombreDia(calendario, Number(plazo))}, {cuando(Number(plazo), calendario.dia)}.
+              {fechaTexto(cal, Number(plazo)).replace(/^./, (x) => x.toUpperCase())}, {cuando(Number(plazo), calendario.dia)}.
             </p>
           )}
           {plazo.trim() && (

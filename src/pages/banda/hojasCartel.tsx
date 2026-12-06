@@ -183,7 +183,7 @@ export function AvisoSheet({ aviso, privado, publicado, contactos, calendario, m
 
         <div style={{ display: 'grid', gap: 14, paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
           <p style={{ fontSize: fs.sm, color: c.muted, display: 'flex', alignItems: 'center', gap: 6 }}><Lock size={14} aria-hidden /> Solo tú (nunca llega a los jugadores):</p>
-          <Field label="Misión de la pantalla" hint="El «# Grupo» de la misión en la pantalla del director: la Reserva y «Activar misión» lo enlazan con este aviso.">
+          <Field label="Misión de la pantalla" hint="El «# Grupo» de la misión en la pantalla del director: la Reserva y «Añadir al panel de la banda» lo enlazan con este aviso.">
             <Input value={mision} onChange={(e) => setMision(e.target.value)} list={`misiones-aviso-${id}`} placeholder="Barcaza · Reparar" maxLength={120} />
           </Field>
           <datalist id={`misiones-aviso-${id}`}>

@@ -11,20 +11,24 @@ import { Badge, Button, ErrorMessage, Field, Select, Sheet, Spinner } from '../.
 import { c, fs, pill, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { situacionMision } from './reserva'
-import { ESTADO_MISION, estadoMision, tituloAvisoDe, type DatosBanda } from './mision'
+import { ESTADO_MISION, estadoEnPanel, estadoMision, tituloAvisoDe, type DatosBanda, type EstadoMision } from './mision'
 import { insigniaEvento } from './bandaPantalla'
 import { avisoCerrado, type Aviso, type AvisoPrivado } from '../banda/estado'
 import { eventosDeMision } from '../banda/calendario'
 import { avisoDeMision, claveMision, enlaceDeValor, hitosElegibles, textoHito, valorHito } from '../banda/misiones'
 import { vincularMision } from '../banda/operaciones'
-import { ESTADO_AVISO, useEjecutar } from '../banda/etiquetas'
+import { useEjecutar } from '../banda/etiquetas'
 import { AvisoSheet } from '../banda/hojasCartel'
 import { useBanda } from '../banda/useBanda'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const fila: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: fs.sm, color: c.text }
 const rotulo: CSSProperties = { fontSize: fs.xs, fontWeight: 650, color: c.subtle, minWidth: 72 }
+const rotuloPanel: CSSProperties = { ...rotulo, minWidth: 0 }
 const escenas = (n: number) => `${n} escena${n === 1 ? '' : 's'}`
+
+/** States of a mission that come only from its notice on the board */
+const DEL_AVISO = new Set<EstadoMision>(['cumplida', 'fallida', 'caducada', 'en-curso', 'en-cartel'])
 
 type Accion = { tipo: 'nuevo' } | { tipo: 'editar'; aviso: Aviso; borrador: boolean } | { tipo: 'vincular' }
 
@@ -34,7 +38,10 @@ export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBa
   const [accion, setAccion] = useState<Accion | null>(null)
   const s = situacionMision(estado, grupo)
   const am = datos ? avisoDeMision(datos.banda, datos.secretos, grupo) : null
-  const est = ESTADO_MISION[estadoMision(s, am)]
+  const clave = estadoMision(s, am)
+  const est = ESTADO_MISION[clave]
+  /** Shown apart from the scenes' state, which wins in the pill («En la sesión» would hide whether the crew accepted it) */
+  const panel = estadoEnPanel(am)
   const eventos = datos ? eventosDeMision(datos.banda, datos.secretos, grupo) : []
   const hito = am ? textoHito(datos!.banda.metas, am.aviso.hito) : ''
   const vigente = am && (am.borrador || !avisoCerrado(am.aviso)) ? am : null
@@ -45,20 +52,19 @@ export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBa
 
   return (
     <div style={stack(6)}>
-      <span style={{ ...pill(tone[est.tono]), fontSize: fs.xs, alignSelf: 'flex-start' }}>{est.label}</span>
+      {/* The pill says where the scenes are; when the state only comes from the notice, the panel row below already says it */}
+      {!(datos && DEL_AVISO.has(clave)) && <span style={{ ...pill(tone[est.tono]), fontSize: fs.xs, alignSelf: 'flex-start' }}>{est.label}</span>}
       {datos && (
         <div style={fila}>
-          <span style={rotulo}>Aviso</span>
-          {am ? (
+          <span style={rotuloPanel}>Panel de la banda</span>
+          <Badge tone={panel.tono}>{panel.label}</Badge>
+          {am && (
             <>
               <span style={{ fontWeight: 600 }}>{am.aviso.titulo}</span>
-              <Badge tone={am.borrador ? 'cuarzo' : ESTADO_AVISO[am.aviso.estado].tono}>{am.borrador ? 'Borrador' : ESTADO_AVISO[am.aviso.estado].label}</Badge>
               <Link to={`/campaigns/${cId}/banda?pestana=cartel`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, color: c.brand, minHeight: 32 }}>
                 Ver en el Cartel <ArrowRight size={14} aria-hidden />
               </Link>
             </>
-          ) : (
-            <span style={{ color: c.muted }}>Sin aviso en el Cartel</span>
           )}
         </div>
       )}

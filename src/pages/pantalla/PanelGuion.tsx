@@ -556,7 +556,7 @@ function DetalleGuion({
       {e.contadores.length > 0 && <Contadores key={esc.id} escenaId={esc.id} nombres={e.contadores} />}
       {e.secciones.map((s, k) => <SeccionGuion key={`${s.titulo}-${k}`} seccion={s} escenaId={esc.id} e={e} escala={escala} />)}
       {e.enemigos.length > 0 && <EnemigosEscena esc={esc} e={e} />}
-      {e.misiones.length > 0 && <MisionesEscena misiones={e.misiones} onVer={ir} />}
+      {e.misiones.length > 0 && <MisionesEscena misiones={e.misiones} />}
 
       <nav aria-label="Escenas vecinas" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 12, borderTop: `1px solid ${c.border}` }}>
         <Button size="sm" variant="ghost" icon={<ChevronLeft size={16} aria-hidden />} disabled={!anterior} onClick={() => anterior && ir(anterior.id)}>

@@ -51,7 +51,7 @@ export interface EscenaGuion {
   /** Who makes the decisions of the scene (`decide:`): «todos», a legacy («convicto») or a character's name; '' = all of them */
   decide: string
   /**
-   * Side missions the scene can open (`mision:` lines): the `# Grupo` of each mission, as written. The scene shows «Activar misión»
+   * Side missions the scene can open (`mision:` lines): the `# Grupo` of each mission, as written. The scene shows «Añadir al panel de la banda»
    * for each one (docs/pantalla-director/misiones-activar.md)
    */
   misiones: string[]

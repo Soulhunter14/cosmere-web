@@ -34,6 +34,8 @@ export type CargaBanda = 'cargando' | 'sin-acceso' | 'error' | 'lista'
 type Tarea =
   | { tipo: 'op'; op: OpBanda }
   | { tipo: 'servidor'; characterId: number; enviar: () => Promise<CrewSheet> }
+  /** Who may read the sheet, after what is queued before it is saved (sharing does not change the version) */
+  | { tipo: 'compartir'; userIds: number[] }
 
 export interface AporteDatos { characterId: number; nombre: string; cantidad: number; motivo: string }
 
@@ -113,6 +115,13 @@ export function useBanda(campaignId: number) {
     try {
       while (cola.current.length) {
         const tarea = cola.current[0]
+        if (tarea.tipo === 'compartir') {
+          const hoja = await crewApi.share(campaignId, { userIds: tarea.userIds })
+          const actual = confirmada.current
+          guardarHoja(actual ? { ...actual, sharedWith: hoja.sharedWith } : hoja)
+          cola.current.shift()
+          continue
+        }
         if (tarea.tipo === 'servidor') {
           guardarHoja(await tarea.enviar())
           // The character changed on the server too (purse or inventory): the sheet and the lists read it again
@@ -236,6 +245,9 @@ export function useBanda(campaignId: number) {
     }
   }, [campaignId, qc])
 
+  /** Shares the sheet once everything queued before is saved (a crew that is being born, for instance) */
+  const compartirEnCola = useCallback((userIds: number[]) => encolar({ tipo: 'compartir', userIds }, (d) => d), [encolar])
+
   const compartir = useCallback(async (userIds: number[]) => {
     const hoja = await crewApi.share(campaignId, { userIds })
     // Sharing does not change the version: keep the sheet on screen and take only the new list
@@ -281,6 +293,7 @@ export function useBanda(campaignId: number) {
     entrarAlmacen,
     sacarAlmacen,
     compartir,
+    compartirEnCola,
     ctx: catalogo ? () => ctx(catalogo) : null,
   }
 }

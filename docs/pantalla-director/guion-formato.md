@@ -126,6 +126,8 @@ prueba: Persuasión CD 12 · éxito: +1 al atributo de la habilidad
 | `empieza:` · `repite:` · `acaba:` · `momento:` | Cuándo pasa la misión. Se escriben bajo el `# Grupo` y la pantalla las copia en cada escena del grupo (ver «El calendario de una misión»). |
 | `aviso:` | Lo que cuenta el aviso de la misión en el Cartel. Va bajo el `# Grupo`, como las del calendario, y empieza «Qué se cuenta» de un aviso nuevo (ver «El calendario de una misión»). |
 | `evento:` | «La sastrería Velstane · repite: los estes · contacto: Hijos de la Ceniza»: un evento que la escena puede poner en el calendario de la banda. Va una línea por evento (ver «Eventos de una escena»). |
+| `banda:` | «La banda de la barcaza · refugio: La barcaza (Barcaza) · meta: … · hitos: A, B, C · visible: todos»: la banda que nace al marcar la escena como jugada, si la campaña aún no tiene (ver «La banda y los contactos de una escena»). |
+| `contacto:` | «Hijos de la Ceniza · relación: neutral · notas: …»: un contacto que la banda gana al marcar la escena como jugada. Va una línea por contacto (ver «La banda y los contactos de una escena»). |
 | `> …` | Recuadro «Leer en voz alta» con letra grande. |
 | `### Pruebas` | Cada viñeta «**Habilidad CD n**: …» o «**Habilidad contra …**: …» con su dificultad en grande y **Superada / Fallada**. |
 | `### PNJ` | Tarjetas; si el nombre o `ficha:` coincide con el catálogo, botón **Añadir al encuentro**. |
@@ -317,6 +319,45 @@ evento: El baile de la casa Venture · empieza: 3 de Segundo Mes · momento: noc
 
 Como `mision:`, es una herramienta del director: en los guiones de campaña solo va si Xavi lo aprueba. Lo leen `leerEscena` en
 `guion.ts` y `src/pages/pantalla/EventosEscena.tsx`.
+
+## La banda y los contactos de una escena
+
+Una escena puede **crear La banda** y **darle contactos**, sin botón: pasa al marcarla como jugada. Lo pidió Xavi el 6 dic 2026 para
+que la banda de Legado nazca, ya visible para los jugadores y con su primer contacto, al terminar «Los cuatro: «La ceniza que no se
+barre»».
+
+```markdown
+## Los cuatro: «La ceniza que no se barre»
+banda: La banda de la barcaza · refugio: La barcaza (Barcaza) · meta: Una nueva banda, un nuevo escondrijo · hitos: Conseguir materiales, Un sitio para la obra, Reparar · visible: todos
+contacto: Hijos de la Ceniza · relación: neutral · notas: Canal fijo: la sastrería Velstane, cada estes por la tarde
+```
+
+- **Dónde.** Bajo el título de la escena, con los demás metadatos. Lo primero es el nombre; detrás, separadas por « · », las claves:
+
+  | Línea | Claves | Si falta |
+  |---|---|---|
+  | `banda:` (una por escena) | `refugio: Nombre (Tipo)`: el refugio principal; el tipo es uno del catálogo de la banda del mundo, por nombre o id (`Barcaza` lleva Movilidad de serie) | Nace sin refugio |
+  | | `meta: Título` y `hitos: A, B, C` (en orden, separados por comas): la primera meta de la banda; sin hitos no se crea | Sin meta |
+  | | `visible: todos` (la comparte con todos los jugadores de la campaña) o `visible: director` | Solo la ve el director |
+  | `contacto:` (una por contacto) | `relación:` hostil · tensa · neutral · aliada · leal | `neutral` |
+  | | `papel:` contacto · patrocinador · compañero | `contacto` |
+  | | `beneficio:` (lo que ofrece un patrocinador) y `notas:`; un trozo sin clave detrás de `notas:` sigue siendo nota | Vacíos |
+
+- **Cuándo.** Al marcar la escena como jugada: el check de su cabecera, «Jugada · pasar a…» o «Terminar combate» con «Marcar como
+  jugada». Omitirla no hace nada; desmarcarla no deshace nada.
+- **Nada se hace dos veces.** La banda se crea solo si la campaña aún no tiene: si ya existe, `banda:` no la toca (ni el nombre, ni
+  el refugio, ni la meta, ni a quién se enseña). Un contacto no se añade si la banda ya tiene uno con el mismo nombre (sin contar
+  tildes ni mayúsculas). Volver a marcar la escena, o recargar la pantalla, no duplica nada. Sin banda y sin `banda:`, los contactos
+  no se añaden y el aviso lo dice.
+- **«La banda en esta escena»**, en la escena, dice antes de marcarla qué hará («Nace la banda…», «Nuevo contacto…») y marca con un
+  check lo que ya está. Lo que no entiende sale como «Duda» (un tipo de refugio que no está en el catálogo, una relación desconocida).
+- **Al marcarla**, todo va en un solo guardado de La banda, con su línea en el registro («Nace la banda…», «Nuevo refugio…», «Nueva
+  meta…», «Nuevo contacto…»); después, si lleva `visible: todos`, se comparte. Abajo de la pantalla sale un aviso discreto con lo hecho
+  (se va solo) o con el error (se queda hasta cerrarlo; desmarca y vuelve a marcar la escena para reintentarlo, sin duplicar nada).
+  Cada cambio se anota también en la bitácora («La banda»).
+
+Como `mision:`, es una herramienta del director: en los guiones de campaña solo va si Xavi lo aprueba. Lo leen `leerEscena` en
+`guion.ts`, `src/pages/pantalla/bandaEscena.ts` (qué hace) y `src/pages/pantalla/BandaDeEscena.tsx` (el recuadro y el aviso).
 
 ## Las fichas del libro
 

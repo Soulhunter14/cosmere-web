@@ -25,7 +25,7 @@ import {
   ErrorBanda, anotar, capacidadUsada, danarMejoras, nombreAviso, nombreMejora, caducarCartel, privadoDe, type CtxBanda, type DocBanda,
   type OpBanda,
 } from './operaciones'
-import { diasHastaLunes, eventosVistos, llevarCalendarioA, nombreDia, vencido } from './calendario'
+import { diasHastaLunes, eventosVistos, fechaTexto, llevarCalendarioA, minuscula, vencido } from './calendario'
 import {
   probabilidadAcumulada, probabilidadVenta, puntosDeLaBanda, tieneEscondite, tirarLote, type LineaPuntos, type ResultadoLote,
 } from './mercadoNegro'
@@ -233,7 +233,7 @@ export function simularSemanas(
     }
   })
 
-  // ── Calendar and mission board: the weeks end on a Monday; deadlines left behind run out ──
+  // ── Calendar and mission board: the weeks end on the first weekday (lunes, hies); deadlines left behind run out ──
   const cal = b0.calendario
   const diaDespues = cal.dia + diasHastaLunes(cal, semanas)
   const cartelSim = caducarCartel(doc, diaDespues, ctx)
@@ -265,7 +265,7 @@ export function simularSemanas(
   const notoriedad = notoriedadSube ? b0.notoriedad + 1 : b0.notoriedad
   let banda = anotar({ ...b0, refugios, almacen, notoriedad, escasez: contextoId, tesoreria: tesoreriaDespues }, ctx, {
     tipo: 'semanas', actor: { tipo: 'director', nombre: ctx.autor }, dinero: redondear(tesoreriaDespues - tesoreriaAntes),
-    motivo: `${semanas === 1 ? 'Pasa 1 semana' : `Pasan ${semanas} semanas`}, hasta el ${nombreDia(cal, diaDespues)} día ${diaDespues}`
+    motivo: `${semanas === 1 ? 'Pasa 1 semana' : `Pasan ${semanas} semanas`}, hasta el ${minuscula(fechaTexto({ ...cal, mundo: ctx.mundo }, diaDespues))}`
       + `${resumen.contexto ? ` (${resumen.contexto.nombre})` : ''}${partes.length ? `: ${partes.join(' · ')}` : ''}`,
   })
   for (const o of obras.filter((x) => x.termina)) {

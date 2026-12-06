@@ -12,6 +12,9 @@ import {
   type EscenaPropia, type ImagenEscena, type PantallaEstado, type ProgresoEmpeno, type TipoEscena,
 } from './estado'
 import { cantidadDe, enemigosDeTexto } from './adversarios'
+import {
+  CLAVES_CALENDARIO, calendarioPorDefecto, leerCalendarioMision, type CalendarioMision, type ClaveCalendario, type LineasCalendario,
+} from './calendarioMision'
 
 /** Sections the screen gives a behaviour to; any other `###` section is shown as written */
 export type ClaseSeccion = 'pruebas' | 'pnj' | 'pj' | 'caminos' | 'decision' | 'reglas' | 'avances' | 'otra'
@@ -55,9 +58,33 @@ export interface EscenaGuion {
    * for each one (docs/pantalla-director/misiones-activar.md)
    */
   misiones: string[]
+  /**
+   * When the mission this scene belongs to happens (`empieza:`, `repite:`, `acaba:`, `momento:`, written under its `# Grupo` and copied into
+   * each scene on importing); null = it does not say. Spec: docs/pantalla-director/guion-formato.md «El calendario de una misión»
+   */
+  calendario: CalendarioMision | null
+  /**
+   * What the notice of the mission this scene belongs to says (`aviso:`, written under its `# Grupo` and copied into each scene): the sheet
+   * «Añadir al panel de la banda» starts «Qué se cuenta» of a new notice with it; '' = it does not say
+   */
+  aviso: string
+  /** Events the scene can put on the crew's calendar (`evento:` lines). Spec: docs/pantalla-director/guion-formato.md «Eventos de una escena» */
+  eventos: EventoEscena[]
   /** Text before the first `###` section */
   cuerpo: Bloque[]
   secciones: Seccion[]
+}
+
+/**
+ * An event of a scene for the crew's calendar: `evento: La sastrería Velstane · repite: los estes · contacto: Hijos de la Ceniza`. With no
+ * notice behind it, it counts from the day it is added: without `empieza:` it starts that day; with `repite:` it never ends, without it it
+ * lasts one day
+ */
+export interface EventoEscena {
+  titulo: string
+  calendario: CalendarioMision
+  /** The crew's contact it goes with, as written ('' = none) */
+  contacto: string
 }
 
 /** An option of a decision: what it says and what it gives («**Atributo** +1 Fuerza · **Camino** Guerrero · **Metal** Peltre») */
@@ -104,7 +131,31 @@ const TIPOS: Record<string, TipoEscena> = {
   decision: 'choice', choice: 'choice',
 }
 
-const CLAVES_META = ['tipo', 'grupo', 'apartado', 'fuente', 'enemigos', 'empeno', 'contadores', 'contador', 'imagen', 'imagenes', 'decide', 'mision'] as const
+const CLAVES_META = [
+  'tipo', 'grupo', 'apartado', 'fuente', 'enemigos', 'empeno', 'contadores', 'contador', 'imagen', 'imagenes', 'decide', 'mision', 'aviso', 'evento',
+  ...CLAVES_CALENDARIO,
+] as const
+const esClaveCalendario = (k: string): k is ClaveCalendario => (CLAVES_CALENDARIO as readonly string[]).includes(k)
+/** Lines written under a `# Grupo` that go into each of its scenes: the mission's calendar and its notice */
+const esClaveDeGrupo = (k: string) => esClaveCalendario(k) || k === 'aviso'
+
+/** «La sastrería Velstane · repite: los estes · contacto: Hijos de la Ceniza» → the event (its parts split on «·») */
+function eventoDeMeta(v: string): EventoEscena | null {
+  const [titulo, ...partes] = v.split(/\s+·\s+/).map((s) => s.trim())
+  if (!titulo) return null
+  const lineas: LineasCalendario = {}
+  let contacto = ''
+  const dudas: string[] = []
+  for (const p of partes) {
+    const m = /^([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\s*:\s*(.*)$/.exec(p)
+    const k = m ? normalizar(m[1]) : ''
+    if (m && esClaveCalendario(k)) lineas[k] = m[2].trim()
+    else if (m && k === 'contacto') contacto = m[2].trim()
+    else if (p) dudas.push(p)
+  }
+  const calendario = leerCalendarioMision(lineas) ?? calendarioPorDefecto()
+  return { titulo, calendario: { ...calendario, dudas: [...calendario.dudas, ...dudas] }, contacto }
+}
 type ClaveMeta = (typeof CLAVES_META)[number]
 const RE_META = /^([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\s*:\s*(.*)$/
 const claveMeta = (linea: string): [ClaveMeta, string] | null => {
@@ -218,8 +269,10 @@ function leerEscenaSinCache(md: string): EscenaGuion {
   i++
 
   const e: EscenaGuion = {
-    titulo, tipo: 'narrative', grupo: '', apartado: '', fuente: '', enemigos: [], empeno: null, contadores: [], imagenes: [], decide: '', misiones: [], cuerpo: [], secciones: [],
+    titulo, tipo: 'narrative', grupo: '', apartado: '', fuente: '', enemigos: [], empeno: null, contadores: [], imagenes: [], decide: '', misiones: [],
+    calendario: null, aviso: '', eventos: [], cuerpo: [], secciones: [],
   }
+  const calendario: LineasCalendario = {}
   // Metadata: «clave: valor» lines right under the title
   for (; i < ls.length; i++) {
     const m = claveMeta(ls[i])
@@ -235,6 +288,11 @@ function leerEscenaSinCache(md: string): EscenaGuion {
     else if (k === 'decide') e.decide = v
     else if (k === 'mision') {
       if (v && !e.misiones.some((x) => normalizar(x) === normalizar(v))) e.misiones.push(v)
+    } else if (esClaveCalendario(k)) calendario[k] = v
+    else if (k === 'aviso') e.aviso = v
+    else if (k === 'evento') {
+      const ev = eventoDeMeta(v)
+      if (ev && !e.eventos.some((x) => normalizar(x.titulo) === normalizar(ev.titulo))) e.eventos.push(ev)
     } else {
       const img = imagenDeMeta(v)
       if (img) e.imagenes.push(img)
@@ -256,6 +314,7 @@ function leerEscenaSinCache(md: string): EscenaGuion {
   e.cuerpo = leerBloques(cuerpo)
   e.secciones = secciones.map((s) => ({ titulo: s.titulo, clase: claseDe(s.titulo), bloques: leerBloques(s.ls) }))
   e.contadores = [...new Set(e.contadores)]
+  e.calendario = leerCalendarioMision(calendario)
   return e
 }
 
@@ -419,9 +478,23 @@ export interface GuionLeido {
   escenas: string[]
 }
 
+/** The metadata keys a scene writes under its title */
+function clavesDe(md: string): Set<string> {
+  const ls = lineas(md.trim())
+  const claves = new Set<string>()
+  for (let i = 1; i < ls.length; i++) {
+    const m = claveMeta(ls[i])
+    if (!m) break
+    claves.add(m[0])
+  }
+  return claves
+}
+
 /**
  * Splits a script file: optional front matter (`guion:` or `titulo:`), `# Grupo` headings and one `## Escena` per scene (its
- * `###` sections belong to it). A scene without its own `grupo:` gets the heading it is under. Text with no `##` is one scene.
+ * `###` sections belong to it). A scene without its own `grupo:` gets the heading it is under. The mission's lines written under a
+ * `# Grupo` (before its first `##`: `empieza:`, `repite:`, `acaba:`, `momento:` and `aviso:`) go into each scene of the group that does
+ * not write them itself. Text with no `##` is one scene.
  */
 export function dividirGuion(texto: string): GuionLeido {
   const ls = lineas(texto)
@@ -445,12 +518,15 @@ export function dividirGuion(texto: string): GuionLeido {
   }
   const escenas: string[] = []
   let grupo = ''
+  let calendarioGrupo: [string, string][] = []
   let actual: string[] | null = null
   const cerrar = () => {
     if (!actual) return
-    const md = actual.join('\n').trim()
-    const conGrupo = grupo && !leerEscena(md).grupo ? ponerMeta(md, 'grupo', grupo) : md
-    escenas.push(conGrupo)
+    let md = actual.join('\n').trim()
+    if (grupo && !leerEscena(md).grupo) md = ponerMeta(md, 'grupo', grupo)
+    const propias = clavesDe(md)
+    for (const [k, v] of calendarioGrupo) if (!propias.has(k)) md = ponerMeta(md, k, v)
+    escenas.push(md)
     actual = null
   }
   for (const l of resto) {
@@ -458,10 +534,16 @@ export function dividirGuion(texto: string): GuionLeido {
     if (g) {
       cerrar()
       grupo = g[1].trim()
+      calendarioGrupo = []
     } else if (/^##\s+/.test(l)) {
       cerrar()
       actual = [l]
     } else if (actual) actual.push(l)
+    else {
+      // Between a `# Grupo` and its first scene: the mission's calendar and notice lines (anything else there is not kept, as before)
+      const m = claveMeta(l)
+      if (m && esClaveDeGrupo(m[0]) && !calendarioGrupo.some(([k]) => k === m[0])) calendarioGrupo.push([m[0], m[1]])
+    }
   }
   cerrar()
   return { titulo, escenas }
@@ -586,6 +668,19 @@ export const FORMATO_GUION = `Formato del guion (Markdown):
   - \`decide:\` quién toma las decisiones de la escena: todos (por defecto), un legado (convicto) o el nombre de un PJ
   - \`mision:\` Mercado · La noche del foso  (una línea por misión secundaria que la escena puede abrir, con el «# Grupo» de esa
     misión; es una herramienta del director, no una prueba ni una decisión: ponla solo si el director la pide)
+- Calendario de una misión (opcional, herramienta del director: solo si la pide): justo debajo de su \`# Grupo\`, antes de la primera
+  escena, hasta cuatro líneas «clave: valor» (la pantalla las copia en cada escena del grupo):
+  - \`empieza:\` al aceptarla (por defecto) | al día siguiente | a los 3 días | día 12 (del calendario de la banda) | 3 de Segundo Mes
+    (fecha del libro) | cines (el primero después del día en que la aceptan; vale «el próximo cines» y los días en castellano)
+  - \`repite:\` cada día | cada 3 días | cada semana | los estes  (sin la línea, no se repite)
+  - \`acaba:\` tras 1 día | tras 3 días (contando el primero) | tras 3 veces | día 20 | 20 de Lers | al cumplirse | nunca  (sin la línea:
+    tras 1 día; si se repite, nunca)
+  - \`momento:\` mañana | tarde | anochecer | noche
+  - \`aviso:\` lo que cuenta el aviso del Cartel (la hoja «Añadir al panel de la banda» empieza con ello «Qué se cuenta» de un aviso nuevo)
+- Eventos de una escena (opcional, herramienta del director: solo si los pide): bajo el título de la escena, una línea por evento,
+  \`evento:\` Título · clave: valor · …, con las claves del calendario y \`contacto:\` (el contacto de la banda con el que va). Cuenta
+  desde el día en que se añade: sin \`empieza:\` es ese día; con \`repite:\` no acaba; sin ella dura un día. Ejemplo:
+  \`evento: La sastrería Velstane · repite: los estes · contacto: Hijos de la Ceniza\`
 - Cuerpo de la escena: párrafos para el director; las líneas que empiezan por \`> \` son el texto para leer en voz alta.
 - Secciones \`### …\` con viñetas \`- \`. La pantalla da función a estas:
   - \`### Pruebas\`: \`- **Habilidad CD 14**: para qué sirve. Éxito: … Fallo: …\` o, si es enfrentada,

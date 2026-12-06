@@ -123,6 +123,9 @@ prueba: Persuasión CD 12 · éxito: +1 al atributo de la habilidad
 | `contadores:` | «Daño del barco, Días de más en Karanak»: contadores con +/− y «± Cantidad». |
 | `decide:` | Quién toma las decisiones de la escena: `todos` (por defecto), un legado (`convicto`) o el nombre de un PJ. |
 | `mision:` | «Mercado · La noche del foso»: una misión secundaria que la escena puede abrir, con el `# Grupo` de esa misión. Va una línea por misión. La escena muestra el botón **Añadir al panel de la banda** (ver «Misiones desde una escena»). |
+| `empieza:` · `repite:` · `acaba:` · `momento:` | Cuándo pasa la misión. Se escriben bajo el `# Grupo` y la pantalla las copia en cada escena del grupo (ver «El calendario de una misión»). |
+| `aviso:` | Lo que cuenta el aviso de la misión en el Cartel. Va bajo el `# Grupo`, como las del calendario, y empieza «Qué se cuenta» de un aviso nuevo (ver «El calendario de una misión»). |
+| `evento:` | «La sastrería Velstane · repite: los estes · contacto: Hijos de la Ceniza»: un evento que la escena puede poner en el calendario de la banda. Va una línea por evento (ver «Eventos de una escena»). |
 | `> …` | Recuadro «Leer en voz alta» con letra grande. |
 | `### Pruebas` | Cada viñeta «**Habilidad CD n**: …» o «**Habilidad contra …**: …» con su dificultad en grande y **Superada / Fallada**. |
 | `### PNJ` | Tarjetas; si el nombre o `ficha:` coincide con el catálogo, botón **Añadir al encuentro**. |
@@ -218,6 +221,102 @@ Una escena declara con `mision:` las misiones secundarias que puede abrir (por e
 La línea es una herramienta del director: no es una prueba ni una decisión, y los jugadores no la ven. Aun así, en los guiones de
 campaña solo se pone si el director la pide. Diseño completo, con el Cartel de La banda y la Reserva relacionada:
 `docs/pantalla-director/misiones-activar.md`.
+
+## El calendario de una misión
+
+Una misión puede decir **cuándo empieza**, **si se repite** y **cuándo se agota**. Así, al añadirla al panel de la banda, también va al
+calendario de La banda. Lo aprobó Xavi el 6 dic 2026.
+
+```markdown
+# Pella · La marca de ceniza
+
+repite: cada día
+acaba: al cumplirse
+momento: anochecer
+
+## La marca de ceniza: «El mercado al caer el sol»
+tipo: exploración
+```
+
+- **Dónde.** Justo debajo del `# Grupo` de la misión, antes de su primera escena. Puede haber líneas en blanco alrededor. Son cuatro
+  líneas «clave: valor», todas opcionales. Una misión sin ninguna no va al calendario.
+- **Al importar**, la pantalla copia esas líneas en cada escena del grupo, como hace con `grupo:`. Así viajan con las escenas a la
+  Reserva, a la sesión y al historial. Si una escena ya escribe una de ellas, manda la suya.
+
+| Línea | Valores | Si falta |
+|---|---|---|
+| `empieza:` | `al aceptarla` · `al día siguiente` (o `mañana`) · `a los 3 días` (después de aceptarla) · `día 12` (un día del calendario de la banda) · `3 de Segundo Mes` (una fecha del libro) · `cines` o `el próximo cines` (el primer cines después del día en que la aceptan, nunca ese mismo día) | `al aceptarla` |
+| `repite:` | `cada día` · `cada 3 días` · `cada semana` · `los estes` (cada 7 días, cayendo en estes; desde el día en que empieza, ese incluido) | No se repite |
+| `acaba:` | `tras 1 día` / `tras 3 días` (contando el primero) · `tras 3 veces` (si se repite) · `día 20` · `20 de Lers` · `al cumplirse` · `nunca` | `tras 1 día`; si se repite, `nunca` |
+| `momento:` | `mañana` · `tarde` · `anochecer` (o `al caer el sol`) · `noche` | Cualquier momento |
+| `aviso:` | Lo que cuenta el aviso del Cartel, en una línea | «Qué se cuenta» empieza vacío |
+
+- **Los días de la semana.** El calendario de la banda sabe qué día de la semana fue el día 1 (se cambia en Calendario › Ajustar).
+  Por eso «cines» o «los estes» se convierten en días del calendario.
+  - Valen los nombres de Scadrial (hies, aces, estes, peltes, cines, lates, cobes) y los de siempre (lunes … domingo). Se toma
+    hies = lunes … cobes = domingo: el libro solo da su orden (Guía del mundo) [inferido].
+  - **«empieza: cines»** es el primer cines después del día en que la banda acepta el aviso, nunca ese mismo día. Si lo acepta más
+    tarde, se vuelve a calcular desde ese día.
+  - **«repite: los peltes»** sin `empieza:` empieza el primer peltes contando el día en que la aceptan.
+- **El calendario del libro.** En Nacidos de la bruma, cada era tiene el suyo (`WorldConfig.calendario`, sin festividades):
+  - Era 1: años IF; 8 meses de 28 días, de Primer Mes a Octavo Mes.
+  - Era 2: años PC; 16 meses de 23 días: Lers, Kels, Marsh, Doxil, Hammondar, Tenson, Alcett, Lestib, Belsdret, Cladence,
+    Voluntademare, Brisonio, Vinuarch, Elendre, Tindwylure y Saziembre.
+  - Una fecha («3 de Segundo Mes», «el 20 de Lers») se convierte en el primer día del calendario con esa fecha. Hace falta que el
+    calendario de la banda tenga fecha (Calendario › Ajustar). Si no la tiene, o el mes no es de esta era, la hoja lo dice como duda y
+    usa lo de por defecto.
+  - Stormlight no tiene calendario del libro: sus días siguen siendo números, de lunes a domingo.
+- **«Al cumplirse» y «nunca»** dejan la misión sin último día. Cuando el aviso se cierra en el Cartel, sus eventos pendientes se
+  cierran con él: «Cumplido» si se cumplió y «Perdido» si falló, la banda lo rechazó, se retiró o caducó.
+- **Una línea que no se entiende** («acaba: pronto») deja el valor por defecto. La hoja la muestra como duda.
+
+**Lo que hace la pantalla con ellas:**
+
+- **«Misiones de esta escena»** dice debajo de cada misión cuándo pasa («El primer cines tras aceptarla · un día · de noche»).
+- **La hoja «Añadir al panel de la banda»** tiene el recuadro «Calendario de la banda». Propone el evento contado desde hoy en el
+  calendario de la banda: primer día, último día (vacío: sin plazo), cada cuántos días se repite y momento del día. Todo se puede
+  cambiar antes de guardar.
+  - El evento va enlazado con el aviso y con la misión. Queda oculto para los jugadores, salvo que actives «Los jugadores lo ven».
+  - Si la misión tiene último día, el aviso recibe ese día como plazo, que los jugadores no ven.
+  - **«Contar desde que la banda la acepte»** viene activado cuando la misión empieza «al aceptarla» (o unos días después). Si la
+    banda la acepta otro día en el Cartel, el evento y el plazo del aviso se mueven para contar desde ese día. Un evento semanal
+    conserva su día de la semana.
+  - Si la misión ya tiene un evento pendiente, la hoja lo dice y no añade otro.
+  - **«Qué se cuenta»** de un aviso nuevo empieza con lo que dice `aviso:`, y se puede cambiar. Un borrador o un aviso ya publicado no
+    se tocan.
+- **La Reserva**, mientras la misión no está en el calendario, muestra lo que dice su guion en la fila «Calendario». Cuando ya está,
+  muestra sus eventos. Mientras no tiene un aviso abierto, la fila «Aviso» dice lo que contará.
+
+Como `mision:`, son herramientas del director: en los guiones de campaña solo van si Xavi lo aprueba. Lo leen
+`src/pages/pantalla/calendarioMision.ts` (y `dividirGuion` / `leerEscena` en `guion.ts`); el calendario está descrito en
+`docs/banda/propuesta-calendario.md`.
+
+## Eventos de una escena
+
+Una escena puede poner **eventos** en el calendario de La banda, sin aviso detrás: una tienda que abre los estes, una fiesta, la ronda
+de un contacto. Lo aprobó Xavi el 6 dic 2026.
+
+```markdown
+## La sastrería
+tipo: social
+evento: La sastrería Velstane · repite: los estes · contacto: Hijos de la Ceniza
+evento: El baile de la casa Venture · empieza: 3 de Segundo Mes · momento: noche
+```
+
+- **Dónde.** Bajo el título de la escena, con los demás metadatos. Va una línea por evento. Lo primero es el título; detrás, separadas
+  por « · », las claves del calendario (`empieza:`, `repite:`, `acaba:`, `momento:`, con los mismos valores) y `contacto:`.
+- **Cuenta desde el día en que se añade.** Sin `empieza:`, empieza ese día; «los estes» empieza el primer estes, ese día incluido; y
+  «empieza: cines», el primer cines después. Con `repite:` no acaba; sin ella, dura un día.
+- **«Eventos de esta escena»** muestra cada evento con cuándo pasa y con quién va, y el botón **Añadir al calendario**. La hoja propone
+  el evento y deja cambiarlo todo antes de guardar: título, qué se sabe, días, repetición, momento y contacto.
+  - Queda oculto para los jugadores, salvo que actives «Los jugadores lo ven».
+  - Va enlazado con el contacto de la banda que tenga ese nombre. Si ninguno coincide, la hoja lo dice y deja elegir otro o ninguno.
+    En el calendario se lee «Va con: Hijos de la Ceniza».
+  - Si ya hay en el calendario un evento abierto con el mismo título, no añade otro: el botón dice «En el calendario».
+  - Se anota en la bitácora («En el calendario»). La escena no cambia.
+
+Como `mision:`, es una herramienta del director: en los guiones de campaña solo va si Xavi lo aprueba. Lo leen `leerEscena` en
+`guion.ts` y `src/pages/pantalla/EventosEscena.tsx`.
 
 ## Las fichas del libro
 

@@ -2,25 +2,35 @@
  * «Misiones de esta escena»: the side missions a scene of the session can open (`mision:` lines). Each one shows its state (worked out
  * from its scenes and its notice on the crew's board) and «Añadir al panel de la banda»: a confirmation sheet that publishes the mission
  * on the board of La banda (a new notice, its draft, or the one already there), links it with a goal milestone, may let the crew take it
- * on at once and notes it in the log. It never touches the session's scenes: the director adds them from the reserve.
- * Spec: docs/pantalla-director/misiones-activar.md
+ * on at once and notes it in the log. When the mission's guion says when it happens (`empieza:`, `repite:`, `acaba:`, `momento:`), the
+ * sheet also proposes its event on the crew's calendar, linked with the notice, and gives the notice its deadline. It never touches the
+ * session's scenes: the director adds them from the reserve.
+ * Spec: docs/pantalla-director/misiones-activar.md, docs/pantalla-director/guion-formato.md «El calendario de una misión»
  */
 import { useState, type CSSProperties } from 'react'
-import { Check, Flag, Megaphone } from 'lucide-react'
+import { CalendarDays, Check, Flag, Megaphone } from 'lucide-react'
 import { Button, ErrorMessage, Field, Input, Select, Sheet, Switch, Textarea } from '../../components/ui'
 import { c, eyebrow, font, fs, pill, radius, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { anotar } from './estado'
 import { situacionMision } from './reserva'
-import { ESTADO_MISION, estadoMision, tituloAvisoDe } from './mision'
+import { ESTADO_MISION, avisoDeGuion, calendarioDeMision, estadoMision, tituloAvisoDe } from './mision'
+import { proponerEvento, textoCalendarioMision } from './calendarioMision'
 import { useBandaPantalla } from './bandaPantalla'
+import { CalendarioPropuesto } from './CalendarioPropuesto'
+import { alAceptarDe, camposDe, datosEvento, eventoDe, type CamposCalendario } from './camposCalendario'
 import { useBanda } from '../banda/useBanda'
-import { avisoCerrado, nuevoId as nuevoIdBanda } from '../banda/estado'
-import { aceptarAviso, guardarBorrador, publicarAviso, vincularMision, type DatosAviso, type OpBanda } from '../banda/operaciones'
+import { avisoCerrado, eventoAbierto, nuevoId as nuevoIdBanda, type BandaCalendario } from '../banda/estado'
+import { aceptarAviso, fijarPlazoAviso, guardarBorrador, publicarAviso, vincularMision, type DatosAviso, type OpBanda } from '../banda/operaciones'
+import { cuandoEvento, eventosDeMision, guardarEvento, minuscula, nuevoIdEvento, privadoVacio } from '../banda/calendario'
+import { diasDeSemana } from '../banda/fechas'
+import { useCalendarioMundo, useCalVista } from '../banda/useCalendarioMundo'
 import { avisoDeMision, enlaceDeValor, hitosElegibles, valorHito, type AvisoMision } from '../banda/misiones'
 import { ESTADO_AVISO, useEjecutar } from '../banda/etiquetas'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
+/** Hooks need a calendar while the crew sheet loads */
+const CALENDARIO_VACIO: BandaCalendario = { dia: 1, inicioSemana: 0, fechaInicio: null, eventos: [] }
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
 const escenas = (n: number) => `${n} escena${n === 1 ? '' : 's'}`
 const recuadro: CSSProperties = { ...stack(10), padding: 12, borderRadius: radius.md, background: c.s2, border: `1px solid ${c.border}` }
@@ -49,6 +59,8 @@ export function MisionesEscena({ misiones }: {
 }) {
   const { estado, cId } = usePantalla()
   const banda = useBandaPantalla(cId)
+  const mundo = useCalendarioMundo()
+  const semana = diasDeSemana({ inicioSemana: 0, mundo })
   const [abierta, setAbierta] = useState<string | null>(null)
 
   return (
@@ -64,11 +76,17 @@ export function MisionesEscena({ misiones }: {
           const est = ESTADO_MISION[estadoMision(s, aviso)]
           const detalle = s.enReserva.length > 0 ? ` · ${escenas(s.enReserva.length)} en la reserva` : s.enSesion.length > 0 ? ` · ${escenas(s.enSesion.length)}` : ''
           const boton = BOTON[planDe(vigenteDe(aviso))]
+          const cm = calendarioDeMision(s)
           return (
             <li key={grupo} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 220px', minWidth: 0, ...stack(4) }}>
                 <span style={{ fontFamily: font.display, fontSize: fs.md, fontWeight: 600, lineHeight: 1.25, color: c.text }}>{grupo}</span>
                 <span style={{ ...pill(tone[est.tono]), fontSize: fs.xs, alignSelf: 'flex-start' }}>{est.label}{detalle}</span>
+                {cm && (
+                  <span style={{ fontSize: fs.xs, color: c.muted, display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <CalendarDays size={12} aria-hidden /> {textoCalendarioMision(cm, semana)}
+                  </span>
+                )}
               </div>
               <Button
                 size="sm"
@@ -93,7 +111,7 @@ export function MisionesEscena({ misiones }: {
  * its milestone.
  */
 function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => void }) {
-  const { actualizar, ultimoDiario, cId } = usePantalla()
+  const { actualizar, ultimoDiario, cId, estado } = usePantalla()
   const b = useBanda(cId)
   const { error, ejecutar } = useEjecutar(b.aplicar)
   const doc = b.carga === 'lista' && b.existe && b.editable ? b.doc : null
@@ -105,7 +123,8 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
   const [acepta, setAcepta] = useState(false)
   const [hito, setHito] = useState(() => valorHito(vigente?.aviso.hito ?? null))
   const [titulo, setTitulo] = useState(() => tituloAvisoDe(grupo))
-  const [texto, setTexto] = useState('')
+  // «Qué se cuenta» of a new notice starts with what the guion says (`aviso:` under its `# Grupo`)
+  const [texto, setTexto] = useState(() => (planDe(vigente) === 'nuevo' ? avisoDeGuion(situacionMision(estado, grupo)) : ''))
   const [origenContacto, setOrigenContacto] = useState<string | null>(null)
   const [origenTexto, setOrigenTexto] = useState('')
   const [recompensa, setRecompensa] = useState('')
@@ -116,11 +135,35 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
   const gruposHito = doc ? hitosElegibles(doc.banda.metas, vigente?.aviso.hito ?? null) : []
   const faltaTitulo = plan === 'nuevo' && !titulo.trim()
 
+  // The crew's calendar: the event the guion's lines propose, while the mission has no pending event yet (doing it again adds nothing)
+  const cm = calendarioDeMision(situacionMision(estado, grupo))
+  const [idEvento] = useState(() => nuevoIdEvento())
+  const [camposCal, setCamposCal] = useState<CamposCalendario | null>(null)
+  const yaEnCalendario = doc ? eventosDeMision(doc.banda, doc.secretos, grupo).filter((v) => eventoAbierto(v.evento)) : []
+  const calendario = useCalVista(doc?.banda.calendario ?? CALENDARIO_VACIO)
+  const propuesta = doc && cm && plan !== 'sin-banda' ? proponerEvento(cm, calendario.dia, calendario) : null
+  const cal = camposCal ?? (propuesta ? camposDe(propuesta) : null)
+  /** Counting from the acceptance only makes sense while the crew still has to accept it */
+  const puedeContarAlAceptar = propuesta?.alAceptar != null && plan !== 'aceptado'
+  const calendarioNuevo = !!(doc && cal && propuesta && yaEnCalendario.length === 0 && cal.anadir)
+
+  /** The event on the calendar, linked with the notice, and the notice's deadline when the mission runs out */
+  const opCalendario = (idAviso: string, tituloEvento: string): OpBanda | null => {
+    if (!doc || !cal || !calendarioNuevo) return null
+    const datos = datosEvento(cal, tituloEvento, { tipo: 'aviso', id: idAviso })
+    const alAceptar = puedeContarAlAceptar && cal.alAceptar && propuesta ? alAceptarDe(propuesta, datos, calendario) : null
+    return (d0, ctx) => {
+      const d = guardarEvento(datos, { ...privadoVacio(), mision: grupo, alAceptar }, idEvento, !cal.visible)(d0, ctx)
+      return datos.hasta !== null ? fijarPlazoAviso(idAviso, datos.hasta)(d, ctx) : d
+    }
+  }
+
   /** The board: a new notice or the draft goes up, linked with the mission and the milestone; the crew may take it on at once */
   const opCartel = (): OpBanda | null => {
     if (!doc || plan === 'sin-banda') return null
     const enlace = enlaceDeValor(hito)
     const id = vigente?.aviso.id ?? idNuevo
+    const calendario = opCalendario(id, plan === 'nuevo' ? titulo : vigente?.aviso.titulo ?? titulo)
     return (d0, ctx) => {
       let d = d0
       if (plan === 'nuevo') {
@@ -131,6 +174,8 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
         d = guardarBorrador(datos, { verdad: null, notas: '', siCaduca: '', mision: grupo }, id)(d, ctx)
       }
       d = vincularMision(id, grupo, enlace)(d, ctx)
+      // Before publishing: the board checks the deadline is not behind
+      if (calendario) d = calendario(d, ctx)
       if (publica) d = publicarAviso(id)(d, ctx)
       if (acepta && plan !== 'aceptado') d = aceptarAviso(id)(d, ctx)
       return d
@@ -144,13 +189,14 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
     ejecutar(op, () => { ok = true })
     if (!ok) return
     const estadoFinal = acepta || plan === 'aceptado' ? 'aceptada' : 'pendiente de aceptar'
+    const enCalendario = calendarioNuevo && doc && cal ? ` En el calendario: ${minuscula(cuandoEvento(eventoDe(datosEvento(cal, '', null)), calendario))}.` : ''
     if (publica) {
       actualizar((x) => {
         anotar(x, { tipo: 'avance', etiqueta: 'Misión en el Cartel', texto: `${grupo} (${estadoFinal})` }, ultimoDiario)
       })
-      setHecho(`«${grupo}» está en el panel de la banda, ${estadoFinal}. Anotada en la bitácora. Sus escenas se pasan a la sesión desde la Reserva.`)
+      setHecho(`«${grupo}» está en el panel de la banda, ${estadoFinal}. Anotada en la bitácora.${enCalendario} Sus escenas se pasan a la sesión desde la Reserva.`)
     } else {
-      setHecho(`«${grupo}» sigue en el panel de la banda, ${estadoFinal}.`)
+      setHecho(`«${grupo}» sigue en el panel de la banda, ${estadoFinal}.${enCalendario}`)
     }
   }
 
@@ -193,6 +239,19 @@ function HojaPanelMision({ grupo, onClose }: { grupo: string; onClose: () => voi
               hito={hito} setHito={setHito} gruposHito={gruposHito}
               nuevo={{ titulo, setTitulo, texto, setTexto, origenContacto, setOrigenContacto, origenTexto, setOrigenTexto, recompensa, setRecompensa, obligatorio, setObligatorio }}
               contactos={doc?.banda.contactos ?? []}
+            />
+          )}
+          {doc && cm && cal && plan !== 'sin-banda' && (
+            <CalendarioPropuesto
+              textoGuion={textoCalendarioMision(cm, diasDeSemana(calendario))}
+              dudas={[...cm.dudas, ...(propuesta?.dudas ?? [])]}
+              cal={cal}
+              cambiar={(x) => setCamposCal({ ...cal, ...x })}
+              calendario={calendario}
+              yaEnCalendario={yaEnCalendario}
+              puedeContarAlAceptar={puedeContarAlAceptar}
+              textoAnadir="Añadir al calendario de la banda, enlazado con el aviso"
+              deAviso
             />
           )}
           {error && <ErrorMessage message={error} />}

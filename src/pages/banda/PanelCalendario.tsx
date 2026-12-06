@@ -1,5 +1,5 @@
 /**
- * «Calendario» tab: in-game time for the crew. Everyone with access sees the day the story is on, a grid of weeks (Monday to Sunday) with
+ * «Calendario» tab: in-game time for the crew. Everyone with access sees the day the story is on, a grid of weeks (Monday to Sunday, or hies to cobes with the book's calendar) with
  * the published events and the deadlines the director shows, and the list of what comes. The director also sees his hidden events and
  * deadlines, what overlaps, what is overdue (he decides: made, lost, changed or put off) and what only he knows of each event; he passes
  * days and writes events. Spec: docs/banda/propuesta-calendario.md.
@@ -13,10 +13,12 @@ import { buttonReset, c, eyebrow, font, fs, numeral, radius, shadow, tone } from
 import { eventoAbierto, type BandaEstado, type BandaSecretos, type EstadoEvento } from './estado'
 import type { CtxBanda, DocBanda, OpBanda } from './operaciones'
 import {
-  DIAS_CORTOS, ESTADO_EVENTO, MOMENTO, borrarEvento, cambiarVisibilidadEvento, cuando, cuandoEvento, delDia, diaSemana, eventosVistos,
-  fechaTexto, nombreDia, nombreEnlace, pendientes, plazosAvisos, quedaTexto, reabrirEvento, solapesDelDia, ultimoDia, vencido,
+  ESTADO_EVENTO, MOMENTO, borrarEvento, cambiarVisibilidadEvento, cuando, cuandoEvento, delDia, diaSemana, eventosVistos,
+  fechaTexto, nombreDia, nombreEnlace, pendientes, plazosAvisos, quedaTexto, reabrirEvento, solapesDelDia, vencido,
   type EventoVisto, type PlazoAviso,
 } from './calendario'
+import { cortosDeSemana, diasDeSemana, fechaCorta, fechaDelDia, type CalVista } from './fechas'
+import { useCalVista } from './useCalendarioMundo'
 import { AjustarCalendarioSheet, CerrarEventoSheet, EventoSheet, PasarDiasSheet, PosponerSheet } from './hojasCalendario'
 import { textoSuave, useEjecutar } from './etiquetas'
 
@@ -43,10 +45,11 @@ const SEMANAS = 3
 
 export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx, aplicar }: Props) {
   const banda = doc.banda
-  const cal = banda.calendario
+  const cal = useCalVista(banda.calendario)
   const hoy = cal.dia
+  const conFecha = fechaDelDia(cal, hoy) !== null
   const [seleccionado, setSeleccionado] = useState(hoy)
-  // First day (a Monday, maybe before day 1) of the grid: it starts on the week of today
+  // First day (the first weekday, maybe before day 1) of the grid: it starts on the week of today
   const [inicioRejilla, setInicioRejilla] = useState(() => hoy - diaSemana(cal, hoy))
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [borrando, setBorrando] = useState<EventoVisto | null>(null)
@@ -114,8 +117,8 @@ export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx,
         <div style={{ flex: '1 1 160px', minWidth: 0 }}>
           <p style={{ ...eyebrow, color: tone.zafiro.fg }}>Hoy</p>
           <p style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ ...numeral, fontSize: fs['2xl'], color: c.text }}>Día {hoy}</span>
-            <span style={{ fontFamily: font.display, fontSize: fs.xl, color: c.muted }}>{nombreDia(cal, hoy)}</span>
+            <span style={{ ...numeral, fontSize: fs['2xl'], color: c.text }}>{conFecha ? fechaCorta(cal, hoy) : `Día ${hoy}`}</span>
+            <span style={{ fontFamily: font.display, fontSize: fs.xl, color: c.muted }}>{nombreDia(cal, hoy)}{conFecha ? ` · día ${hoy}` : ''}</span>
           </p>
         </div>
         {editable && crearCtx && (
@@ -157,6 +160,7 @@ export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx,
           </IconButton>
         </div>
         <Rejilla
+          cal={cal}
           inicio={inicioRejilla}
           hoy={hoy}
           seleccionado={seleccionado}
@@ -263,7 +267,8 @@ export function PanelCalendario({ doc, secretos, editable, campaignId, crearCtx,
  * The weeks of the grid, Monday to Sunday: each day is a button with its number, a mark per event (hidden ones with the director's
  * colour) and per deadline, and a warning when two events overlap. Days before day 1 are empty
  */
-function Rejilla({ inicio, hoy, seleccionado, vistos, plazos, nombre, onElegir }: {
+function Rejilla({ cal, inicio, hoy, seleccionado, vistos, plazos, nombre, onElegir }: {
+  cal: CalVista
   inicio: number
   hoy: number
   seleccionado: number
@@ -276,8 +281,8 @@ function Rejilla({ inicio, hoy, seleccionado, vistos, plazos, nombre, onElegir }
   return (
     <div role="grid" aria-label="Calendario de la banda" style={{ display: 'grid', gap: 4 }}>
       <div role="row" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
-        {DIAS_CORTOS.map((d, i) => (
-          <span key={d} role="columnheader" aria-label={['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][i]} style={{ ...eyebrow, textAlign: 'center', color: c.subtle }}>{d}</span>
+        {cortosDeSemana(cal).map((d, i) => (
+          <span key={d} role="columnheader" aria-label={diasDeSemana(cal)[i]} style={{ ...eyebrow, textAlign: 'center', color: c.subtle }}>{d}</span>
         ))}
       </div>
       {Array.from({ length: SEMANAS }, (_, s) => (
@@ -371,7 +376,8 @@ function TarjetaEvento({ v, banda, hoy, solapa, acciones }: {
   const enlace = nombreEnlace(e.enlace, banda)
   const abierto = eventoAbierto(e)
   // The players only know the announced last day; the director sees when it really ends
-  const cuandoLinea = cuandoEvento(e, banda.calendario)
+  const cal = useCalVista(banda.calendario)
+  const cuandoLinea = cuandoEvento(e, cal)
   return (
     <Card padding={14} style={{ display: 'grid', gap: 8, ...(solapa ? { borderColor: tone.rubi.border } : {}) }}>
       <div>
@@ -395,7 +401,7 @@ function TarjetaEvento({ v, banda, hoy, solapa, acciones }: {
           <Lock size={14} aria-hidden style={{ flexShrink: 0, marginTop: 3 }} />
           <div style={{ display: 'grid', gap: 2 }}>
             <span className="sr-only">Solo el director: </span>
-            {p.hastaReal !== null && <span>Último día real: día {ultimoDia(v)} ({nombreDia(banda.calendario, ultimoDia(v))})</span>}
+            {p.hastaReal !== null && <span>Último día real: {fechaCorta(cal, p.hastaReal)} ({nombreDia(cal, p.hastaReal)})</span>}
             {p.mision && <span>Misión de la pantalla: {p.mision}</span>}
             {p.notas && <span style={{ whiteSpace: 'pre-line' }}>{p.notas}</span>}
             {p.siCaduca && <span>Si pasa sin la banda: {p.siCaduca}</span>}

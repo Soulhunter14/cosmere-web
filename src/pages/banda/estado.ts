@@ -11,13 +11,15 @@
  * (`perjuicio`) and revealed reward (`recompensa`); version 4, each milestone's harm until it is met (`HitoMeta.perjuicio`); version 5,
  * notices the players cannot reject (`Aviso.obligatorio`); version 6, the crew's calendar (`calendario`, docs/banda/propuesta-calendario.md)
  * and notice deadlines as a calendar day (`diaLimite`) instead of weeks; version 7, the mission of the GM screen a notice belongs to
- * (`AvisoPrivado.mision`) and the goal milestone it serves (`Aviso.hito`, docs/pantalla-director/misiones-activar.md). An older app would
- * drop them on saving, so it opens a newer sheet read-only.
+ * (`AvisoPrivado.mision`) and the goal milestone it serves (`Aviso.hito`, docs/pantalla-director/misiones-activar.md); version 8, events
+ * without an end (`EventoCalendario.hasta` null) and with an end when they repeat, events that count from the day the crew accepts their
+ * notice (`EventoPrivado.alAceptar`, docs/pantalla-director/guion-formato.md «El calendario de una misión»), events linked with a contact
+ * and the book's date of day 1 (`BandaCalendario.fechaInicio`). An older app would drop them on saving, so it opens a newer sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 7
+export const VERSION_BANDA = 8
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -335,7 +337,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 7
+  version: 8
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -379,11 +381,12 @@ export type MomentoDia = 'manana' | 'tarde' | 'anochecer' | 'noche'
 /** pendiente → cumplido (it happened, or the crew made it) | perdido (it passed, nobody went) | cambiado (it became something else) */
 export type EstadoEvento = 'pendiente' | 'cumplido' | 'perdido' | 'cambiado'
 /** What an event belongs to, seen by everyone who sees the event (a mission of the GM screen is private: EventoPrivado.mision) */
-export type EnlaceEvento = { tipo: 'aviso'; id: string } | { tipo: 'meta'; id: string }
+export type EnlaceEvento = { tipo: 'aviso'; id: string } | { tipo: 'meta'; id: string } | { tipo: 'contacto'; id: string }
 
 /**
- * Something that happens on the crew's calendar: one day (`desde` = `hasta`), a window of days, or a day that repeats every `cadaDias`
- * days from `desde` («the cart leaves every Thursday»). Days count from 1, the first day of the calendar
+ * Something that happens on the crew's calendar: one day (`desde` = `hasta`), a window of days (with no end when `hasta` is null: «from day
+ * 4, no deadline»), or a day that repeats every `cadaDias` days from `desde` («the cart leaves every Thursday»), until `hasta` or for ever.
+ * Days count from 1, the first day of the calendar
  */
 export interface EventoCalendario {
   id: string
@@ -391,8 +394,11 @@ export interface EventoCalendario {
   /** What the players read */
   texto: string
   desde: number
-  /** Last day: a one-day event has `hasta` = `desde`; a repeating one only uses `desde` */
-  hasta: number
+  /**
+   * Last day: a one-day event has `hasta` = `desde`; a repeating one, the last day it can happen. null = it has no end (a window that
+   * stays open until the director closes it, or a repetition for ever)
+   */
+  hasta: number | null
   momento: MomentoDia | null
   /** It repeats every so many days from `desde` (7 = every week, on the same weekday); null = it does not repeat */
   cadaDias: number | null
@@ -416,14 +422,35 @@ export interface EventoPrivado {
   hastaReal: number | null
   /** Group of a mission of the GM screen (`# Grupo` of its scenes, in the reserve or in the session): the screen shows the deadline there */
   mision: string
+  /**
+   * It starts some days after the crew accepts its notice (`enlace`), on the first such weekday when `diaSemana` says one (0 = the first
+   * weekday): when the notice is accepted, the event (and the notice's deadline) moves to count from that day, and this becomes null.
+   * null = its days are fixed
+   */
+  alAceptar: AlAceptar | null
+}
+
+/** «Al día siguiente» = { dias: 1, diaSemana: null }; «el próximo cines» = { dias: 1, diaSemana: 4 } */
+export interface AlAceptar {
+  dias: number
+  diaSemana: number | null
+}
+
+/** A date of the book's calendar (WorldConfig.calendario): `mes` counts from 0, `dia` from 1 */
+export interface FechaLibro {
+  anio: number
+  mes: number
+  dia: number
 }
 
 /** The public part of the calendar */
 export interface BandaCalendario {
   /** The day the story is on (1 = the first one); only the director moves it */
   dia: number
-  /** Weekday of day 1: 0 = lunes … 6 = domingo («Pasar semanas» always ends on a Monday) */
+  /** Weekday of day 1: 0 = the first weekday (lunes, or hies with the book's calendar) … 6 = the last («Pasar semanas» always ends on the first) */
   inicioSemana: number
+  /** The book's date of day 1, when the world has a calendar and the director set it; null = only day numbers */
+  fechaInicio: FechaLibro | null
   /** Published events: the players with access see them */
   eventos: EventoCalendario[]
 }
@@ -981,6 +1008,16 @@ export function normalizarSecretos(raw: unknown, rawEstado?: unknown): BandaSecr
 /** A pending event: what the calendar shows ahead */
 export const eventoAbierto = (e: Pick<EventoCalendario, 'estado'>) => e.estado === 'pendiente'
 
+/**
+ * The last day of an event: null when saved as null (no end); a repeating event saved before version 8 kept `hasta` = `desde`, which
+ * meant «for ever» (a repetition that ends on its first day is a one-day event)
+ */
+const hastaDe = (r: Record<string, unknown>, desde: number, repite: boolean): number | null => {
+  if (r.hasta === null) return null
+  const hasta = Math.max(desde, Math.round(num(r.hasta, desde)))
+  return repite && hasta === desde ? null : hasta
+}
+
 export function normalizarEvento(v: unknown): EventoCalendario {
   const r = obj(v)
   const desde = Math.max(1, Math.round(num(r.desde, 1)))
@@ -991,10 +1028,10 @@ export function normalizarEvento(v: unknown): EventoCalendario {
     titulo: str(r.titulo, 'Evento'),
     texto: str(r.texto),
     desde,
-    hasta: Math.max(desde, Math.round(num(r.hasta, desde))),
+    hasta: hastaDe(r, desde, cada >= 1),
     momento: MOMENTOS.includes(r.momento as MomentoDia) ? (r.momento as MomentoDia) : null,
     cadaDias: cada >= 1 ? Math.min(365, Math.round(cada)) : null,
-    enlace: (enlace.tipo === 'aviso' || enlace.tipo === 'meta') && typeof enlace.id === 'string' && enlace.id
+    enlace: (enlace.tipo === 'aviso' || enlace.tipo === 'meta' || enlace.tipo === 'contacto') && typeof enlace.id === 'string' && enlace.id
       ? { tipo: enlace.tipo, id: enlace.id }
       : null,
     estado: uno(r.estado, ESTADOS_EVENTO, 'pendiente'),
@@ -1006,7 +1043,27 @@ export function normalizarEvento(v: unknown): EventoCalendario {
 
 function normalizarEventoPrivado(v: unknown): EventoPrivado {
   const r = obj(v)
-  return { notas: str(r.notas), siCaduca: str(r.siCaduca), siCambia: str(r.siCambia), hastaReal: diaONull(r.hastaReal), mision: str(r.mision) }
+  return {
+    notas: str(r.notas), siCaduca: str(r.siCaduca), siCambia: str(r.siCambia), hastaReal: diaONull(r.hastaReal), mision: str(r.mision),
+    alAceptar: alAceptarDe(r.alAceptar),
+  }
+}
+
+function alAceptarDe(v: unknown): AlAceptar | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? { dias: Math.max(0, Math.round(v)), diaSemana: null } : null
+  const r = obj(v)
+  const dias = diaONull(r.dias)
+  if (dias === null) return null
+  const ds = diaONull(r.diaSemana)
+  return { dias, diaSemana: ds !== null && ds <= 6 ? ds : null }
+}
+
+function fechaDe(v: unknown): FechaLibro | null {
+  const r = obj(v)
+  const anio = num(r.anio, NaN)
+  const mes = num(r.mes, NaN)
+  const dia = num(r.dia, NaN)
+  return Number.isInteger(anio) && Number.isInteger(mes) && mes >= 0 && Number.isInteger(dia) && dia >= 1 ? { anio, mes, dia } : null
 }
 
 /** Every pending event, and the MAX_HISTORIAL_CALENDARIO closed ones that closed last */
@@ -1022,6 +1079,7 @@ export function normalizarCalendario(v: unknown): BandaCalendario {
   return {
     dia: Math.max(1, Math.round(num(r.dia, 1))),
     inicioSemana: entre(Math.round(num(r.inicioSemana, 0)), 0, 6),
+    fechaInicio: fechaDe(r.fechaInicio),
     eventos: recortarEventos(arr(r.eventos).map(normalizarEvento)),
   }
 }

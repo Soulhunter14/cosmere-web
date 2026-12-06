@@ -11,7 +11,8 @@ import { Badge, Button, ErrorMessage, Field, Select, Sheet, Spinner } from '../.
 import { c, fs, pill, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { situacionMision } from './reserva'
-import { ESTADO_MISION, estadoEnPanel, estadoMision, tituloAvisoDe, type DatosBanda, type EstadoMision } from './mision'
+import { ESTADO_MISION, avisoDeGuion, calendarioDeMision, estadoEnPanel, estadoMision, tituloAvisoDe, type DatosBanda, type EstadoMision } from './mision'
+import { textoCalendarioMision } from './calendarioMision'
 import { insigniaEvento } from './bandaPantalla'
 import { avisoCerrado, type Aviso, type AvisoPrivado } from '../banda/estado'
 import { eventosDeMision } from '../banda/calendario'
@@ -20,6 +21,8 @@ import { vincularMision } from '../banda/operaciones'
 import { useEjecutar } from '../banda/etiquetas'
 import { AvisoSheet } from '../banda/hojasCartel'
 import { useBanda } from '../banda/useBanda'
+import { useCalendarioMundo } from '../banda/useCalendarioMundo'
+import { diasDeSemana } from '../banda/fechas'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const fila: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: fs.sm, color: c.text }
@@ -36,6 +39,7 @@ type Accion = { tipo: 'nuevo' } | { tipo: 'editar'; aviso: Aviso; borrador: bool
 export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBanda | null }) {
   const { estado, cId } = usePantalla()
   const [accion, setAccion] = useState<Accion | null>(null)
+  const mundo = useCalendarioMundo()
   const s = situacionMision(estado, grupo)
   const am = datos ? avisoDeMision(datos.banda, datos.secretos, grupo) : null
   const clave = estadoMision(s, am)
@@ -43,6 +47,10 @@ export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBa
   /** Shown apart from the scenes' state, which wins in the pill («En la sesión» would hide whether the crew accepted it) */
   const panel = estadoEnPanel(am)
   const eventos = datos ? eventosDeMision(datos.banda, datos.secretos, grupo) : []
+  /** What its guion says, while it is not on the calendar yet */
+  const cm = eventos.length === 0 ? calendarioDeMision(s) : null
+  /** What its guion says the notice tells, while it has no open notice (a new one starts with it) */
+  const avisoGuion = am && (am.borrador || !avisoCerrado(am.aviso)) ? '' : avisoDeGuion(s)
   const hito = am ? textoHito(datos!.banda.metas, am.aviso.hito) : ''
   const vigente = am && (am.borrador || !avisoCerrado(am.aviso)) ? am : null
   const sesion = [
@@ -75,10 +83,16 @@ export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBa
         <div style={fila}>
           <span style={rotulo}>Calendario</span>
           {eventos.map((v) => {
-            const ins = insigniaEvento(v, datos!.banda.calendario)
+            const ins = insigniaEvento(v, { ...datos!.banda.calendario, mundo })
             return <Badge key={v.evento.id} tone={ins.tono}>{v.evento.titulo}: {ins.texto}</Badge>
           })}
         </div>
+      )}
+      {cm && (
+        <div style={fila}><span style={rotulo}>Calendario</span><span style={{ color: c.muted }}>{textoCalendarioMision(cm, diasDeSemana({ inicioSemana: 0, mundo }))}</span></div>
+      )}
+      {avisoGuion && (
+        <div style={fila}><span style={rotulo}>Aviso</span><span style={{ color: c.muted, flex: '1 1 200px', minWidth: 0 }}>{avisoGuion}</span></div>
       )}
       {sesion && (
         <div style={fila}><span style={rotulo}>Escenas</span><span>{sesion}</span></div>

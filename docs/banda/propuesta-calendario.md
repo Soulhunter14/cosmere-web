@@ -9,12 +9,30 @@
 
 - **Días.** La banda cuenta días desde el 1 (`calendario.dia`) y sabe qué día de la semana fue el día 1 (`inicioSemana`, 0 = lunes).
   «Ajustar» cambia el número de hoy o su día de la semana sin tocar nada más.
+  - **El calendario del libro** (6 dic 2026). En Nacidos de la bruma, cada era tiene el suyo (`WorldConfig.calendario`, `CalendarioMundo`):
+    la semana va de hies a cobes (hies = lunes … cobes = domingo [inferido]), la era 1 cuenta 8 meses de 28 días (años IF) y la era 2,
+    16 meses de 23 días (años PC). «Ajustar» pide también la fecha de hoy y guarda la del día 1 (`calendario.fechaInicio`). Con ella
+    los días se leen como «estes, 12 de Primer Mes» y la cabecera de la rejilla es Hi Ac Es Pe Ci La Co. Sin fecha, «Día 12 · estes».
+    Stormlight no cambia. No hay festividades.
 - **Pasar días** (en la pestaña Calendario) solo mueve el calendario: sueldos, obras, sucesos y mercado negro siguen en «Pasar
   semanas». Antes de confirmar dice qué vence, qué caduca en el Cartel, qué había en los días que pasan y qué hay el día nuevo.
-- **Pasar semanas** mueve el calendario hasta el **lunes** siguiente a las N semanas: desde un miércoles, 1 semana son 5 días; desde
-  un lunes, 7. Su resumen tiene una sección «Calendario» (antes → después y lo que vence).
+- **Pasar semanas** mueve el calendario hasta el **lunes** (hies, con el calendario del libro) siguiente a las N semanas: desde un
+  miércoles, 1 semana son 5 días; desde un lunes, 7. Su resumen tiene una sección «Calendario» (antes → después y lo que vence).
 - **Eventos.** Un evento es un día, una ventana («del día 3 al 7») o algo que se repite («cada 7 días desde el día 4»), con una parte
-  del día opcional (por la mañana, por la tarde, al anochecer, de noche) y un enlace opcional a un aviso del Cartel o a una meta.
+  del día opcional (por la mañana, por la tarde, al anochecer, de noche) y un enlace opcional a un aviso del Cartel, a una meta o
+  (desde el 6 dic 2026) a un contacto de la banda («Va con: Hijos de la Ceniza»).
+  - Desde el 6 dic 2026 (`VERSION_BANDA` 8), una ventana puede no tener último día: «Desde el día 4, sin plazo». Solo sale en la
+    rejilla su primer día, nunca vence y se cierra a mano o con su aviso.
+  - Lo que se repite puede tener último día («cada jueves desde el día 4 hasta el 25»). Cuando pasa, vence como los demás. Sin último
+    día, se repite siempre, como los eventos que ya había.
+  - Un evento enlazado con un aviso puede **contar desde que la banda lo acepte** (`EventoPrivado.alAceptar`: `{ dias, diaSemana }`).
+    Al aceptarlo en el Cartel, el evento y el plazo del aviso se mueven: empieza `dias` días después y, si tiene `diaSemana`, el primer
+    día de la semana así desde entonces («el primer cines tras aceptarla» es `{ dias: 1, diaSemana: cines }`). Un evento semanal sin
+    `diaSemana` conserva su día de la semana.
+  - **Al cerrarse un aviso**, sus eventos pendientes se cierran con él: «Cumplido» si se cumplió y «Perdido» en los demás casos.
+  - Las misiones de la pantalla llegan al calendario desde la hoja «Añadir al panel de la banda», con lo que dice su guion
+    (`docs/pantalla-director/guion-formato.md`, «El calendario de una misión»). Los eventos de una escena, desde «Eventos de esta
+    escena» («Eventos de una escena»).
 - **Solapes.** Dos eventos pendientes de un día (o que se repiten) el mismo día y a la misma parte del día **se solapan**: la banda no
   llega a todo. Se marcan en la rejilla (borde rojo y aviso) y en la tarjeta. Las ventanas no se solapan.
 - **Vencer.** Un evento vence cuando pasa su último día (`hasta`, o el «último día real» del director). Nunca cambia solo: aparece en
@@ -42,14 +60,17 @@
 
 ## Datos (sin API ni migración)
 
-- `VERSION_BANDA = 6`. Una app vieja abre una hoja v6 en solo lectura. La hoja es JSON opaco para la API.
-- Público (`BandaEstado.calendario`): `{ dia, inicioSemana, eventos: EventoCalendario[] }`. `EventoCalendario`: `id, titulo, texto,
+- `VERSION_BANDA = 6` (8 desde el 6 dic 2026: `hasta` puede ser null, `EventoPrivado.alAceptar`, `calendario.fechaInicio` y el enlace
+  `contacto`). Una app vieja abre una hoja más nueva en solo lectura. La hoja es JSON opaco para la API.
+- Público (`BandaEstado.calendario`): `{ dia, inicioSemana, fechaInicio, eventos: EventoCalendario[] }` (`fechaInicio`:
+  `{ anio, mes (desde 0), dia (desde 1) }` o null). `EventoCalendario`: `id, titulo, texto,
   desde, hasta, momento, cadaDias, enlace, estado ('pendiente'|'cumplido'|'perdido'|'cambiado'), desenlace, creadoEn, cerradoEn`.
   El historial cerrado se recorta a 150 eventos.
 - Privado (`BandaSecretos.calendario`): `{ borradores: EventoCalendario[], privados: Record<id, EventoPrivado> }`.
 - Cartel: `Aviso.diaLimite` (público, solo si se muestra) y `AvisoPrivado.diaLimite` (sustituye a `semanasRestantes`).
 - Registro: tipo de movimiento `calendario` («Pasan 2 días: …», «Pasa 1 semana, hasta el lunes día 8…»).
-- Código: `src/pages/banda/calendario.ts` (días, vistas, solapes y operaciones), `PanelCalendario.tsx`, `hojasCalendario.tsx`;
+- Código: `src/pages/banda/calendario.ts` (días, vistas, solapes y operaciones), `fechas.ts` (nombres de los días y fechas del libro),
+  `useCalendarioMundo.ts`, `PanelCalendario.tsx`, `hojasCalendario.tsx`;
   `pantalla/bandaPantalla.ts` y `pantalla/TarjetaBanda.tsx` (chip `PlazoMision` y tarjeta).
 
 ## Ejemplo de Legado (probado en la réplica local y deshecho)

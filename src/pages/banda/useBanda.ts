@@ -48,6 +48,7 @@ export function useBanda(campaignId: number) {
   const cfg = useWorldConfig()
   const mundo = useWorld()
   const era = useEra()
+  const calendarioMundo = (era && cfg.calendario?.[era]) || null
   const isGm = useCampaignStore((s) => s.isGm)
   const autor = useAuthStore((s) => s.user?.displayName ?? '')
 
@@ -96,8 +97,9 @@ export function useBanda(campaignId: number) {
     ahora: new Date().toISOString(),
     catalogo: cat,
     era,
+    mundo: calendarioMundo,
     dinero: (v: number) => formatMoneda(v, cfg.moneda),
-  }), [autor, isGm, era, cfg.moneda])
+  }), [autor, isGm, era, calendarioMundo, cfg.moneda])
 
   const guardarHoja = useCallback((hoja: CrewSheet) => {
     confirmada.current = hoja

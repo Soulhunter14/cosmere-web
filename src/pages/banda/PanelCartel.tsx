@@ -12,7 +12,9 @@ import { avisoCerrado, type Aviso, type AvisoPrivado, type BandaCalendario, type
 import { aceptarAviso, borrarAviso, descartarAviso, publicarAviso, rechazarAviso, type OpBanda } from './operaciones'
 import { ESTADO_AVISO, TIPO_AVISO, VERDAD_RUMOR, textoSuave, useEjecutar } from './etiquetas'
 import { textoHito } from './misiones'
-import { diasTexto, nombreDia } from './calendario'
+import { diasTexto, fechaTexto, minuscula } from './calendario'
+import type { CalVista } from './fechas'
+import { useCalVista } from './useCalendarioMundo'
 import { AvisoSheet, CerrarAvisoSheet, PistaSheet } from './hojasCartel'
 
 interface Props {
@@ -216,7 +218,7 @@ const CONFIRMACION: Record<Confirmacion['accion'], { titulo: (t: string) => stri
  * Deadline of an open notice, as its card says it: the director always sees it (with a lock when the players do not), a player only
  * when the director shows it. The last day is open: it expires when the days pass beyond it
  */
-function plazoDe(a: Aviso, privado: AvisoPrivado | null, cal: BandaCalendario): { texto: string; alerta: boolean; oculto: boolean } | null {
+function plazoDe(a: Aviso, privado: AvisoPrivado | null, cal: BandaCalendario & CalVista): { texto: string; alerta: boolean; oculto: boolean } | null {
   if (avisoCerrado(a)) return null
   const dia = privado?.diaLimite ?? a.diaLimite
   if (dia === null) return null
@@ -224,7 +226,7 @@ function plazoDe(a: Aviso, privado: AvisoPrivado | null, cal: BandaCalendario): 
   const hoy = cal.dia
   if (dia < hoy) return { texto: a.estado === 'aceptado' ? 'Fuera de plazo' : 'Caduca al pasar el día', alerta: true, oculto }
   if (dia === hoy) return { texto: 'Último día: hoy', alerta: true, oculto }
-  return { texto: `Hasta el ${nombreDia(cal, dia)} día ${dia} · quedan ${diasTexto(dia - hoy + 1)}`, alerta: dia - hoy <= 1, oculto }
+  return { texto: `Hasta el ${minuscula(fechaTexto(cal, dia))} · quedan ${diasTexto(dia - hoy + 1)}`, alerta: dia - hoy <= 1, oculto }
 }
 
 function TarjetaAviso({ aviso: a, origen, privado, calendario, hito, dinero, acciones }: {
@@ -238,7 +240,8 @@ function TarjetaAviso({ aviso: a, origen, privado, calendario, hito, dinero, acc
   acciones: ReactNode
 }) {
   const tipo = TIPO_AVISO[a.tipo]
-  const plazo = plazoDe(a, privado, calendario)
+  const cal = useCalVista(calendario)
+  const plazo = plazoDe(a, privado, cal)
   const datos = [
     origen && `Lo ofrece: ${origen}`,
     a.lugar && `Lugar: ${a.lugar}`,

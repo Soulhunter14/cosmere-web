@@ -11,7 +11,8 @@ import { Badge, Button, ErrorMessage, Field, Select, Sheet, Spinner } from '../.
 import { c, fs, pill, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { situacionMision } from './reserva'
-import { ESTADO_MISION, estadoEnPanel, estadoMision, tituloAvisoDe, type DatosBanda, type EstadoMision } from './mision'
+import { ESTADO_MISION, calendarioDeMision, estadoEnPanel, estadoMision, tituloAvisoDe, type DatosBanda, type EstadoMision } from './mision'
+import { textoCalendarioMision } from './calendarioMision'
 import { insigniaEvento } from './bandaPantalla'
 import { avisoCerrado, type Aviso, type AvisoPrivado } from '../banda/estado'
 import { eventosDeMision } from '../banda/calendario'
@@ -43,6 +44,8 @@ export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBa
   /** Shown apart from the scenes' state, which wins in the pill («En la sesión» would hide whether the crew accepted it) */
   const panel = estadoEnPanel(am)
   const eventos = datos ? eventosDeMision(datos.banda, datos.secretos, grupo) : []
+  /** What its guion says, while it is not on the calendar yet */
+  const cm = eventos.length === 0 ? calendarioDeMision(s) : null
   const hito = am ? textoHito(datos!.banda.metas, am.aviso.hito) : ''
   const vigente = am && (am.borrador || !avisoCerrado(am.aviso)) ? am : null
   const sesion = [
@@ -79,6 +82,9 @@ export function RelacionMision({ grupo, datos }: { grupo: string; datos: DatosBa
             return <Badge key={v.evento.id} tone={ins.tono}>{v.evento.titulo}: {ins.texto}</Badge>
           })}
         </div>
+      )}
+      {cm && (
+        <div style={fila}><span style={rotulo}>Calendario</span><span style={{ color: c.muted }}>{textoCalendarioMision(cm)}</span></div>
       )}
       {sesion && (
         <div style={fila}><span style={rotulo}>Escenas</span><span>{sesion}</span></div>

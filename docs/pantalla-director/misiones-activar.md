@@ -29,6 +29,21 @@ y el estado aceptadas o pendiente de aceptar)».
   - o cómo se cerró.
 - Los estados «En curso» y «En el Cartel» de §3 se llaman ahora **«Aceptada»** y **«Pendiente de aceptar»**.
 
+### El calendario de la misión (6 dic 2026)
+
+Palabras de Xavi: cada misión tiene que decir cuándo empieza, si se repite (cada X días, o «los martes») y si se agota, para que vaya
+al calendario.
+
+- El guion de la misión lo dice con cuatro líneas bajo su `# Grupo`: `empieza:`, `repite:`, `acaba:` y `momento:`. Formato y
+  ejemplos: `guion-formato.md`, «El calendario de una misión».
+- La hoja «Añadir al panel de la banda» propone el evento del calendario, enlazado con el aviso, y pone el plazo del aviso cuando
+  la misión se agota. El director puede cambiar el evento antes de guardar. Si la misión ya tiene un evento pendiente, no añade otro.
+- Si la misión empieza «al aceptarla» y la banda la acepta más tarde en el Cartel, el evento y el plazo se mueven a ese día
+  (`EventoPrivado.alAceptar`).
+- Cuando el aviso se cierra (cumplido, fallido, rechazado, retirado o caducado), sus eventos pendientes se cierran con él.
+- La Reserva muestra en la fila «Calendario» lo que dice el guion mientras no hay evento.
+- `VERSION_BANDA` pasa a 8: eventos sin último día y eventos repetidos con último día. Sin API ni migraciones.
+
 Las tareas T3, T4 y T7 de abajo describen la versión del 5 dic. Donde chocan con este apartado, manda este.
 
 No hay cambios en la API ni migraciones: la pantalla y la banda son documentos JSON.

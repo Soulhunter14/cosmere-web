@@ -23,7 +23,7 @@ type Cuando = 'dia' | 'ventana' | 'repite'
 type Momento = MomentoDia | 'sin'
 
 /** A day field: digits only, with the weekday and how far it is under it */
-function CampoDia({ label, valor, onCambio, hoy, inicioSemana, hint }: {
+export function CampoDia({ label, valor, onCambio, hoy, inicioSemana, hint }: {
   label: string
   valor: string
   onCambio: (v: string) => void
@@ -61,9 +61,11 @@ export function EventoSheet({ visto, banda, campaignId, diaInicial, onClose, apl
   const [id] = useState(() => e?.id ?? nuevoIdEvento())
   const [tituloEv, setTitulo] = useState(e?.titulo ?? '')
   const [texto, setTexto] = useState(e?.texto ?? '')
-  const [modo, setModo] = useState<Cuando>(e?.cadaDias != null ? 'repite' : e && e.hasta > e.desde ? 'ventana' : 'dia')
+  const [modo, setModo] = useState<Cuando>(e?.cadaDias != null ? 'repite' : e && (e.hasta === null || e.hasta > e.desde) ? 'ventana' : 'dia')
   const [desde, setDesde] = useState(String(e?.desde ?? diaInicial))
-  const [hasta, setHasta] = useState(String(e?.hasta ?? diaInicial))
+  // A window's last day ('' = no deadline) and a repetition's ('' = for ever) are kept apart: switching mode does not carry one to the other
+  const [hasta, setHasta] = useState(e ? (e.cadaDias === null && e.hasta !== null ? String(e.hasta) : '') : String(diaInicial))
+  const [fin, setFin] = useState(e?.cadaDias != null && e.hasta !== null ? String(e.hasta) : '')
   const [cada, setCada] = useState(e?.cadaDias ?? 7)
   const [momento, setMomento] = useState<Momento>(e?.momento ?? 'sin')
   const [enlace, setEnlace] = useState(e?.enlace ? `${e.enlace.tipo}:${e.enlace.id}` : '')
@@ -85,20 +87,21 @@ export function EventoSheet({ visto, banda, campaignId, diaInicial, onClose, apl
       titulo: tituloEv,
       texto,
       desde: Number(desde),
-      hasta: modo === 'ventana' ? Number(hasta) : Number(desde),
+      hasta: modo === 'ventana' ? (hasta.trim() ? Number(hasta) : null) : modo === 'repite' ? (fin.trim() ? Number(fin) : null) : Number(desde),
       momento: momento === 'sin' ? null : momento,
       cadaDias: modo === 'repite' ? cada : null,
       enlace: (tipoEnlace === 'aviso' || tipoEnlace === 'meta') && idEnlace ? { tipo: tipoEnlace, id: idEnlace } : null,
     }
     const privado: EventoPrivado = {
       notas, siCaduca, siCambia, mision, hastaReal: modo !== 'repite' && hastaReal.trim() ? Number(hastaReal) : null,
+      alAceptar: p.alAceptar,
     }
     ejecutar(guardarEvento(datos, privado, id, !visible), onClose)
   }
 
   const fijarDia = (d: number) => {
     setDesde(String(d))
-    if (Number(hasta) < d) setHasta(String(d))
+    if (hasta.trim() && Number(hasta) < d) setHasta(String(d))
   }
 
   return (
@@ -134,7 +137,7 @@ export function EventoSheet({ visto, banda, campaignId, diaInicial, onClose, apl
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: modo === 'dia' ? '1fr' : 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
           <CampoDia label={modo === 'dia' ? 'Día' : modo === 'ventana' ? 'Primer día' : 'Primera vez'} valor={desde} onCambio={setDesde} hoy={cal.dia} inicioSemana={cal.inicioSemana} />
-          {modo === 'ventana' && <CampoDia label="Último día" valor={hasta} onCambio={setHasta} hoy={cal.dia} inicioSemana={cal.inicioSemana} />}
+          {modo === 'ventana' && <CampoDia label="Último día" hint="Vacío: sin plazo, hasta que lo cierres." valor={hasta} onCambio={setHasta} hoy={cal.dia} inicioSemana={cal.inicioSemana} />}
           {modo === 'repite' && (
             <div>
               <p style={etiqueta}>Cada</p>
@@ -142,7 +145,15 @@ export function EventoSheet({ visto, banda, campaignId, diaInicial, onClose, apl
               {cada === 7 && Number(desde) >= 1 && <span style={{ display: 'block', fontSize: fs.xs, color: c.muted, marginTop: 4 }}>Cada {nombreDia(cal, Number(desde))}</span>}
             </div>
           )}
+          {modo === 'repite' && (
+            <CampoDia label="Último día" hint="Vacío: se repite siempre." valor={fin} onCambio={setFin} hoy={cal.dia} inicioSemana={cal.inicioSemana} />
+          )}
         </div>
+        {p.alAceptar !== null && (
+          <p style={{ ...textoSuave, fontSize: fs.xs, marginTop: -6 }}>
+            Cuenta desde que la banda acepte su aviso: entonces empieza {p.alAceptar === 0 ? 'ese mismo día' : `${diasTexto(p.alAceptar)} después`} y sus días se mueven solos.
+          </p>
+        )}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: -6 }}>
           <Button size="sm" variant="ghost" onClick={() => fijarDia(cal.dia)}>Hoy</Button>
           <Button size="sm" variant="ghost" onClick={() => fijarDia(cal.dia + 1)}>Mañana</Button>
@@ -192,7 +203,7 @@ export function EventoSheet({ visto, banda, campaignId, diaInicial, onClose, apl
           <datalist id={`misiones-${id}`}>
             {misiones.map((m) => <option key={m} value={m} />)}
           </datalist>
-          {modo !== 'repite' && (
+          {modo !== 'repite' && (modo === 'dia' || hasta.trim()) && (
             <CampoDia
               label="Último día real"
               hint="Si no es el que saben los jugadores (vacío: el mismo). Vence con él."
@@ -273,7 +284,7 @@ export function PosponerSheet({ visto, banda, onClose, aplicar }: { visto: Event
   const [dias, setDias] = useState(1)
   const { error, ejecutar } = useEjecutar(aplicar)
   const e = visto.evento
-  const movido: EventoCalendario = { ...e, desde: e.desde + dias, hasta: e.hasta + dias }
+  const movido: EventoCalendario = { ...e, desde: e.desde + dias, hasta: e.hasta === null ? null : e.hasta + dias }
   return (
     <Sheet
       open

@@ -11,7 +11,8 @@ import type { Era } from '../../types'
 import { enEra, type CatalogoBanda, type MejoraOrganizacionDef } from '../../lib/banda/tipos'
 import { isAvailable } from '../../worlds'
 import {
-  MAX_REGISTRO, avisoCerrado, bandaNueva, juntarEnAlmacen, loteCerrado, metaCumplida, nombreLote, nuevoId, recortarCartel,
+  MAX_REGISTRO, avisoCerrado, bandaNueva, eventoAbierto, juntarEnAlmacen, loteCerrado, metaCumplida, nombreLote, nuevoId, recortarCartel, recortarEventos,
+  type EventoCalendario, type EventoPrivado,
   type Actor, type MejoraOrganizacion, type MetaBanda, type RecompensaMeta, type Aviso, type AvisoPrivado, type EnlaceHito, type BandaEstado, type TipoAviso, type BandaSecretos, type Conservacion, type Contacto, type EstadoRefugio, type MejoraRefugio, type Mercancia,
   type Movimiento, type Refugio, type ReputacionConocida, type Trabajador, type TrabajadorPrivado, type VisibilidadFaccion,
 } from './estado'
@@ -985,13 +986,100 @@ export const vincularMision = (id: string, mision: string, hito: EnlaceHito | nu
   return { banda: borrador ? doc.banda : cambiarAviso(doc.banda, id, { hito }), secretos }
 }
 
-/** The crew takes it on: it is in progress until the director closes it */
+/** The director sets the last day of a notice's deadline (a draft or one on the board); the players' copy changes only if they see it */
+export const fijarPlazoAviso = (id: string, diaLimite: number | null): OpBanda => (doc) => {
+  if (diaLimite !== null && (!Number.isInteger(diaLimite) || diaLimite < 1)) throw new ErrorBanda('El último día del plazo es un día del calendario.')
+  return conPlazo(doc, id, diaLimite)
+}
+
+function conPlazo(doc: DocBanda, id: string, diaLimite: number | null): DocBanda {
+  const borrador = doc.secretos.borradores.find((a) => a.id === id)
+  const publico = doc.banda.cartel.find((a) => a.id === id)
+  if (!borrador && !publico) throw new ErrorBanda('Ese aviso ya no existe.')
+  const privado = doc.secretos.cartel[id] ?? { verdad: null, notas: '', siCaduca: '', diaLimite: null, mision: '' }
+  const copia = (a: Aviso): Aviso => (a.diaLimite !== null ? { ...a, diaLimite } : a)
+  return {
+    banda: publico ? { ...doc.banda, cartel: doc.banda.cartel.map((a) => (a.id === id ? copia(a) : a)) } : doc.banda,
+    secretos: conPrivado(
+      borrador ? { ...doc.secretos, borradores: doc.secretos.borradores.map((a) => (a.id === id ? copia(a) : a)) } : doc.secretos,
+      id, { ...privado, diaLimite },
+    ),
+  }
+}
+
+/** The pending events linked with a notice (published and drafts) */
+const eventosDeAviso = (doc: DocBanda, id: string) => [...doc.banda.calendario.eventos, ...doc.secretos.calendario.borradores]
+  .filter((e) => eventoAbierto(e) && e.enlace?.tipo === 'aviso' && e.enlace.id === id)
+
+/** Replaces events by id wherever they are (published or drafts), and their private parts */
+function cambiarEventos(doc: DocBanda, cambios: Map<string, EventoCalendario>, privados: Record<string, EventoPrivado> = {}): DocBanda {
+  const cambiar = (e: EventoCalendario) => cambios.get(e.id) ?? e
+  return {
+    banda: { ...doc.banda, calendario: { ...doc.banda.calendario, eventos: recortarEventos(doc.banda.calendario.eventos.map(cambiar)) } },
+    secretos: {
+      ...doc.secretos,
+      calendario: {
+        ...doc.secretos.calendario,
+        borradores: doc.secretos.calendario.borradores.map(cambiar),
+        privados: { ...doc.secretos.calendario.privados, ...privados },
+      },
+    },
+  }
+}
+
+/**
+ * The events of a notice that count from its acceptance (`EventoPrivado.alAceptar`) move to start that many days after today, and become
+ * fixed. One that repeats every week keeps its weekday (the first one from that day). The notice's deadline moves as much as the first
+ * of them, so the mission keeps the days it had
+ */
+function moverAlAceptar(doc: DocBanda, id: string): DocBanda {
+  const hoy = doc.banda.calendario.dia
+  const cambios = new Map<string, EventoCalendario>()
+  const privados: Record<string, EventoPrivado> = {}
+  let delta: number | null = null
+  for (const e of eventosDeAviso(doc, id)) {
+    const p = doc.secretos.calendario.privados[e.id]
+    if (!p || p.alAceptar === null) continue
+    const base = hoy + p.alAceptar
+    const desde = e.cadaDias !== null && e.cadaDias % 7 === 0 ? base + ((((e.desde - base) % 7) + 7) % 7) : base
+    const d = desde - e.desde
+    delta ??= d
+    cambios.set(e.id, { ...e, desde, hasta: e.hasta === null ? null : e.hasta + d })
+    privados[e.id] = { ...p, alAceptar: null, hastaReal: p.hastaReal === null ? null : p.hastaReal + d }
+  }
+  if (!cambios.size) return doc
+  const r = cambiarEventos(doc, cambios, privados)
+  const limite = r.secretos.cartel[id]?.diaLimite ?? null
+  return delta && limite !== null ? conPlazo(r, id, Math.max(1, limite + delta)) : r
+}
+
+/**
+ * The pending events linked with a notice close with it: as «Cumplido» when it was fulfilled and as «Perdido» otherwise (failed,
+ * rejected, withdrawn or expired), with how the notice ended. A mission that runs out «al cumplirse» ends this way
+ */
+function cerrarEventosDeAviso(doc: DocBanda, a: Aviso, ahora: string): DocBanda {
+  const estado = a.estado === 'cumplido' ? 'cumplido' : 'perdido'
+  const desenlace = a.desenlace || `Se cerró con el aviso «${a.titulo}»`
+  const cambios = new Map(eventosDeAviso(doc, a.id).map((e) => [e.id, { ...e, estado, desenlace, cerradoEn: ahora } as EventoCalendario]))
+  return cambios.size ? cambiarEventos(doc, cambios) : doc
+}
+
+/** The notice with that id as it is now on the board, to close its events with it */
+const cerrarConAviso = (doc: DocBanda, id: string, ahora: string): DocBanda => {
+  const a = doc.banda.cartel.find((x) => x.id === id)
+  return a && avisoCerrado(a) ? cerrarEventosDeAviso(doc, a, ahora) : doc
+}
+
+/**
+ * The crew takes it on: it is in progress until the director closes it. Its events that count from the acceptance move to today
+ * (`moverAlAceptar`)
+ */
 export const aceptarAviso = (id: string): OpBanda => (doc, ctx) => {
   const a = avisoAbierto(doc, id)
   if (a.estado === 'aceptado') throw new ErrorBanda('La banda ya lo ha aceptado.')
-  return conBanda(doc, anotar(cambiarAviso(doc.banda, id, { estado: 'aceptado', decididoEn: ctx.ahora }), ctx, {
+  return moverAlAceptar(conBanda(doc, anotar(cambiarAviso(doc.banda, id, { estado: 'aceptado', decididoEn: ctx.ahora }), ctx, {
     tipo: 'cartel', objetivo: a.titulo, motivo: `La banda acepta: ${nombreAviso(a)}`,
-  }))
+  })), id)
 }
 
 /** The crew turns it down: it goes to the archive */
@@ -999,9 +1087,9 @@ export const rechazarAviso = (id: string): OpBanda => (doc, ctx) => {
   const a = avisoAbierto(doc, id)
   if (a.estado === 'aceptado') throw new ErrorBanda('La banda ya lo ha aceptado: ahora solo el director puede cerrarlo.')
   if (a.obligatorio) throw new ErrorBanda('Este aviso es obligatorio: la banda no puede rechazarlo.')
-  return conBanda(doc, anotar(cambiarAviso(doc.banda, id, { estado: 'rechazado', decididoEn: ctx.ahora, cerradoEn: ctx.ahora }), ctx, {
+  return cerrarConAviso(conBanda(doc, anotar(cambiarAviso(doc.banda, id, { estado: 'rechazado', decididoEn: ctx.ahora, cerradoEn: ctx.ahora }), ctx, {
     tipo: 'cartel', objetivo: a.titulo, motivo: `La banda rechaza: ${nombreAviso(a)}`,
-  }))
+  })), id, ctx.ahora)
 }
 
 /** Something the crew found out about a notice in progress */
@@ -1021,19 +1109,19 @@ export const cerrarAviso = (id: string, resultado: 'cumplido' | 'fallido', desen
   const b = cambiarAviso({ ...doc.banda, tesoreria: redondear(doc.banda.tesoreria + cobro) }, id, {
     estado: resultado, cerradoEn: ctx.ahora, desenlace: desenlace.trim(),
   })
-  return conBanda(doc, anotar(b, ctx, {
+  return cerrarConAviso(conBanda(doc, anotar(b, ctx, {
     tipo: 'cartel', objetivo: a.titulo, ...(cobro ? { dinero: cobro } : {}),
     motivo: `${resultado === 'cumplido' ? 'Cumplido' : 'Fallido'}: ${nombreAviso(a)}${cobro ? ` (cobra ${ctx.dinero(cobro)})` : ''}`,
-  }))
+  })), id, ctx.ahora)
 }
 
 /** The director takes a published notice off the board: it stays in the archive */
 export const descartarAviso = (id: string, motivo: string): OpBanda => (doc, ctx) => {
   const a = avisoAbierto(doc, id)
   if (a.estado !== 'publicado') throw new ErrorBanda('La banda ya lo ha aceptado: ciérralo como cumplido o fallido.')
-  return conBanda(doc, anotar(cambiarAviso(doc.banda, id, { estado: 'descartado', cerradoEn: ctx.ahora, desenlace: motivo.trim() }), ctx, {
+  return cerrarConAviso(conBanda(doc, anotar(cambiarAviso(doc.banda, id, { estado: 'descartado', cerradoEn: ctx.ahora, desenlace: motivo.trim() }), ctx, {
     tipo: 'cartel', objetivo: a.titulo, motivo: `Retirado del cartel: ${nombreAviso(a)}${motivo.trim() ? ` (${motivo.trim()})` : ''}`,
-  }))
+  })), id, ctx.ahora)
 }
 
 /** A notice (published or a draft) disappears with its private part; no money moves */
@@ -1073,7 +1161,9 @@ export function caducarCartel(doc: DocBanda, nuevoDia: number, ctx: CtxBanda): {
   })
   let banda: BandaEstado = { ...doc.banda, cartel }
   for (const a of caducados) banda = anotar(banda, ctx, { tipo: 'cartel', objetivo: a.titulo, motivo: `Caducado: ${nombreAviso(a)}` })
-  return { doc: { ...doc, banda: { ...banda, cartel: recortarCartel(banda.cartel) } }, caducados, fueraDePlazo }
+  let r: DocBanda = { ...doc, banda: { ...banda, cartel: recortarCartel(banda.cartel) } }
+  for (const a of caducados) r = cerrarEventosDeAviso(r, a, ctx.ahora)
+  return { doc: r, caducados, fueraDePlazo }
 }
 
 // ─── Goals and organization upgrades (docs/banda/propuesta-metas.md) ──────

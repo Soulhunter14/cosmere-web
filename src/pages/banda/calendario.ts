@@ -75,23 +75,35 @@ export const eventosVistos = (banda: BandaEstado, secretos: BandaSecretos | null
 /** A one-day event or a repeating one: what can overlap with another on the same day and part of the day */
 const esDeUnDia = (e: EventoCalendario) => e.cadaDias !== null || e.desde === e.hasta
 
-/** It happens on that day (a window: any of its days; a repeating one: every `cadaDias` from `desde`) */
-export const ocurreEl = (e: EventoCalendario, dia: number) =>
-  e.cadaDias !== null ? dia >= e.desde && (dia - e.desde) % e.cadaDias === 0 : dia >= e.desde && dia <= e.hasta
+/** A window without an end: open from `desde` until the director closes it */
+export const sinFin = (e: EventoCalendario) => e.cadaDias === null && e.hasta === null
 
-/** Next day a repeating event happens, from `hoy` on */
+/**
+ * It happens on that day (a window: any of its days; a repeating one: every `cadaDias` from `desde` until `hasta`). A window without an
+ * end is only on its first day, so it does not fill every day of the grid
+ */
+export const ocurreEl = (e: EventoCalendario, dia: number) => {
+  if (dia < e.desde || (e.hasta !== null && dia > e.hasta)) return false
+  if (e.cadaDias !== null) return (dia - e.desde) % e.cadaDias === 0
+  return e.hasta !== null || dia === e.desde
+}
+
+/** Next day a repeating event happens, from `hoy` on (it may be past its last day: then it is overdue) */
 export const proximaVez = (e: EventoCalendario, hoy: number) =>
   e.cadaDias === null || hoy <= e.desde ? e.desde : e.desde + Math.ceil((hoy - e.desde) / e.cadaDias) * e.cadaDias
 
-/** The last day of an event: the real one for whoever knows it (the director), the announced one otherwise */
+/** The last day of an event: the real one for whoever knows it (the director), the announced one otherwise; null = no end */
 export const ultimoDia = (v: Pick<EventoVisto, 'evento' | 'privado'>) => v.privado?.hastaReal ?? v.evento.hasta
 
-/** A pending event (not repeating) whose last day is behind: it waits for the director to decide */
-export const vencido = (v: EventoVisto, hoy: number) => eventoAbierto(v.evento) && v.evento.cadaDias === null && ultimoDia(v) < hoy
+/** A pending event whose last day is behind (a repetition: its last day): it waits for the director to decide */
+export const vencido = (v: EventoVisto, hoy: number) => {
+  const fin = ultimoDia(v)
+  return eventoAbierto(v.evento) && fin !== null && fin < hoy
+}
 
-/** The day that orders the agenda: its next day, or its last one while it is on */
+/** The day that orders the agenda: its next day, or its last one while it is on (today for a window without an end) */
 const diaOrden = (v: EventoVisto, hoy: number) =>
-  v.evento.cadaDias !== null ? proximaVez(v.evento, hoy) : v.evento.desde >= hoy ? v.evento.desde : ultimoDia(v)
+  v.evento.cadaDias !== null ? proximaVez(v.evento, hoy) : v.evento.desde >= hoy ? v.evento.desde : ultimoDia(v) ?? hoy
 
 /** Pending events, in the order they come (the overdue ones first) */
 export const pendientes = (vistos: EventoVisto[], hoy: number) =>
@@ -144,13 +156,14 @@ export function nombreEnlace(enlace: EnlaceEvento | null, banda: BandaEstado): s
   return m ? `Meta: ${m.titulo}` : null
 }
 
-/** «Día 7», «Del día 3 al 7», «Cada 7 días desde el día 4» (and the part of the day) */
-export function cuandoEvento(e: EventoCalendario, cal: BandaCalendario, hasta: number = e.hasta): string {
+/** «Día 7», «Del día 3 al 7», «Desde el día 4 · jueves, sin plazo», «Cada 7 días desde el día 4 hasta el 25» (and the part of the day) */
+export function cuandoEvento(e: EventoCalendario, cal: BandaCalendario, hasta: number | null = e.hasta): string {
   const parte = e.momento ? ` · ${MOMENTO[e.momento].toLowerCase()}` : ''
   if (e.cadaDias !== null) {
     const cada = e.cadaDias === 7 ? `Cada ${nombreDia(cal, e.desde)}` : `Cada ${diasTexto(e.cadaDias)}`
-    return `${cada} desde el día ${e.desde}${parte}`
+    return `${cada} desde el día ${e.desde}${hasta !== null ? ` hasta el ${hasta}` : ''}${parte}`
   }
+  if (hasta === null) return `Desde el ${fechaTexto(cal, e.desde).toLowerCase()}, sin plazo${parte}`
   return (e.desde === hasta ? fechaTexto(cal, e.desde) : `Del día ${e.desde} al ${hasta}`) + parte
 }
 
@@ -158,13 +171,15 @@ export function cuandoEvento(e: EventoCalendario, cal: BandaCalendario, hasta: n
 export function quedaTexto(v: EventoVisto, hoy: number): { texto: string; alerta: boolean } | null {
   const e = v.evento
   if (!eventoAbierto(e)) return null
+  const fin = ultimoDia(v)
+  if (fin !== null && fin < hoy) return { texto: 'Vencido', alerta: true }
   if (e.cadaDias !== null) {
     const p = proximaVez(e, hoy)
+    if (fin !== null && p > fin) return { texto: 'Ya no se repite', alerta: true }
     return { texto: p === hoy ? 'Hoy' : `Próximo: ${cuando(p, hoy)}`, alerta: p === hoy }
   }
-  const fin = ultimoDia(v)
-  if (fin < hoy) return { texto: 'Vencido', alerta: true }
   if (e.desde > hoy) return { texto: cuando(e.desde, hoy).replace(/^./, (x) => x.toUpperCase()), alerta: e.desde - hoy <= 1 }
+  if (fin === null) return { texto: 'Sin plazo', alerta: false }
   if (fin === hoy) return { texto: e.desde === fin ? 'Hoy' : 'Último día', alerta: true }
   return { texto: `Quedan ${diasTexto(fin - hoy + 1)}`, alerta: fin - hoy <= 1 }
 }
@@ -253,7 +268,8 @@ export const pasarDias = (dias: number): OpBanda => (doc, ctx) => {
 function moverAbierto(doc: DocBanda, delta: number): DocBanda {
   const dia = (n: number) => Math.max(1, n + delta)
   const limite = (n: number | null) => (n === null ? null : Math.max(0, n + delta))
-  const evento = (e: EventoCalendario): EventoCalendario => (eventoAbierto(e) ? { ...e, desde: dia(e.desde), hasta: Math.max(dia(e.desde), dia(e.hasta)) } : e)
+  const evento = (e: EventoCalendario): EventoCalendario =>
+    (eventoAbierto(e) ? { ...e, desde: dia(e.desde), hasta: e.hasta === null ? null : Math.max(dia(e.desde), dia(e.hasta)) } : e)
   const eventos = doc.banda.calendario.eventos.map(evento)
   const borradoresEv = doc.secretos.calendario.borradores.map(evento)
   const abiertos = new Set([...eventos, ...borradoresEv].filter(eventoAbierto).map((e) => e.id))
@@ -300,7 +316,8 @@ export interface DatosEvento {
   titulo: string
   texto: string
   desde: number
-  hasta: number
+  /** null = no end (a window open until the director closes it, or a repetition for ever) */
+  hasta: number | null
   momento: MomentoDia | null
   cadaDias: number | null
   enlace: EnlaceEvento | null
@@ -313,17 +330,23 @@ const limpiarEvento = (d: DatosEvento) => {
   if (d.cadaDias !== null && (!Number.isInteger(d.cadaDias) || d.cadaDias < 1 || d.cadaDias > 365)) {
     throw new ErrorBanda('Se repite cada 1 a 365 días.')
   }
-  const hasta = d.cadaDias !== null ? d.desde : d.hasta
-  if (!Number.isInteger(hasta) || hasta < d.desde) throw new ErrorBanda('El último día no puede ir antes del primero.')
-  return { titulo, texto: d.texto.trim(), desde: d.desde, hasta, momento: d.momento, cadaDias: d.cadaDias, enlace: d.enlace }
+  if (d.hasta !== null && (!Number.isInteger(d.hasta) || d.hasta < d.desde)) throw new ErrorBanda('El último día no puede ir antes del primero.')
+  // A repetition that ends before its second time is a one-day event
+  const unaVez = d.cadaDias !== null && d.hasta !== null && d.hasta < d.desde + d.cadaDias
+  const cadaDias = unaVez ? null : d.cadaDias
+  const hasta = unaVez ? d.desde : d.hasta
+  return { titulo, texto: d.texto.trim(), desde: d.desde, hasta, momento: d.momento, cadaDias, enlace: d.enlace }
 }
 
 const limpiarPrivadoEvento = (p: EventoPrivado, d: ReturnType<typeof limpiarEvento>): EventoPrivado => {
   if (p.hastaReal !== null && (!Number.isInteger(p.hastaReal) || p.hastaReal < 1)) throw new ErrorBanda('El último día real es un día del calendario.')
+  if (p.alAceptar !== null && (!Number.isInteger(p.alAceptar) || p.alAceptar < 0)) throw new ErrorBanda('Los días tras aceptar el aviso van del 0 en adelante.')
   return {
     notas: p.notas.trim(), siCaduca: p.siCaduca.trim(), siCambia: p.siCambia.trim(), mision: p.mision.trim(),
-    // A real last day only makes sense for an event that does not repeat, and when it differs from the announced one
-    hastaReal: d.cadaDias !== null || p.hastaReal === d.hasta ? null : p.hastaReal,
+    // A real last day only makes sense for an event that does not repeat and has an end, and when it differs from the announced one
+    hastaReal: d.cadaDias !== null || d.hasta === null || p.hastaReal === d.hasta ? null : p.hastaReal,
+    // Counting from the acceptance needs a notice to accept
+    alAceptar: d.enlace?.tipo === 'aviso' ? p.alAceptar : null,
   }
 }
 
@@ -420,7 +443,7 @@ export const posponerEvento = (id: string, dias: number): OpBanda => (doc, ctx) 
   if (!previo) throw new ErrorBanda('Ese evento ya no existe.')
   if (!eventoAbierto(previo.evento)) throw new ErrorBanda('Ese evento ya está cerrado.')
   const e = previo.evento
-  const evento: EventoCalendario = { ...e, desde: e.desde + dias, hasta: e.hasta + dias }
+  const evento: EventoCalendario = { ...e, desde: e.desde + dias, hasta: e.hasta === null ? null : e.hasta + dias }
   const p = doc.secretos.calendario.privados[id]
   let r = colocar(doc, id, evento, previo.oculto)
   if (p && p.hastaReal !== null) r = conPrivado(r, id, { ...p, hastaReal: p.hastaReal + dias })
@@ -438,7 +461,7 @@ export const borrarEvento = (id: string): OpBanda => (doc, ctx) => {
 }
 
 /** An empty private part, for a new event */
-export const privadoVacio = (): EventoPrivado => ({ notas: '', siCaduca: '', siCambia: '', hastaReal: null, mision: '' })
+export const privadoVacio = (): EventoPrivado => ({ notas: '', siCaduca: '', siCambia: '', hastaReal: null, mision: '', alAceptar: null })
 
 /** A new id for an event (the sheet fixes it when it opens) */
 export const nuevoIdEvento = nuevoId

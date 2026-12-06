@@ -123,6 +123,7 @@ prueba: Persuasión CD 12 · éxito: +1 al atributo de la habilidad
 | `contadores:` | «Daño del barco, Días de más en Karanak»: contadores con +/− y «± Cantidad». |
 | `decide:` | Quién toma las decisiones de la escena: `todos` (por defecto), un legado (`convicto`) o el nombre de un PJ. |
 | `mision:` | «Mercado · La noche del foso»: una misión secundaria que la escena puede abrir, con el `# Grupo` de esa misión. Va una línea por misión. La escena muestra el botón **Añadir al panel de la banda** (ver «Misiones desde una escena»). |
+| `empieza:` · `repite:` · `acaba:` · `momento:` | Cuándo pasa la misión. Se escriben bajo el `# Grupo` y la pantalla las copia en cada escena del grupo (ver «El calendario de una misión»). |
 | `> …` | Recuadro «Leer en voz alta» con letra grande. |
 | `### Pruebas` | Cada viñeta «**Habilidad CD n**: …» o «**Habilidad contra …**: …» con su dificultad en grande y **Superada / Fallada**. |
 | `### PNJ` | Tarjetas; si el nombre o `ficha:` coincide con el catálogo, botón **Añadir al encuentro**. |
@@ -218,6 +219,59 @@ Una escena declara con `mision:` las misiones secundarias que puede abrir (por e
 La línea es una herramienta del director: no es una prueba ni una decisión, y los jugadores no la ven. Aun así, en los guiones de
 campaña solo se pone si el director la pide. Diseño completo, con el Cartel de La banda y la Reserva relacionada:
 `docs/pantalla-director/misiones-activar.md`.
+
+## El calendario de una misión
+
+Una misión puede decir **cuándo empieza**, **si se repite** y **cuándo se agota**. Así, al añadirla al panel de la banda, también va al
+calendario de La banda. Lo aprobó Xavi el 6 dic 2026.
+
+```markdown
+# Pella · La marca de ceniza
+
+repite: cada día
+acaba: al cumplirse
+momento: anochecer
+
+## La marca de ceniza: «El mercado al caer el sol»
+tipo: exploración
+```
+
+- **Dónde.** Justo debajo del `# Grupo` de la misión, antes de su primera escena. Puede haber líneas en blanco alrededor. Son cuatro
+  líneas «clave: valor», todas opcionales. Una misión sin ninguna no va al calendario.
+- **Al importar**, la pantalla copia esas líneas en cada escena del grupo, como hace con `grupo:`. Así viajan con las escenas a la
+  Reserva, a la sesión y al historial. Si una escena ya escribe una de ellas, manda la suya.
+
+| Línea | Valores | Si falta |
+|---|---|---|
+| `empieza:` | `al aceptarla` · `al día siguiente` (o `mañana`) · `a los 3 días` (después de aceptarla) · `día 12` (un día del calendario de la banda) · `martes` (el primer martes, hoy incluido) | `al aceptarla` |
+| `repite:` | `cada día` · `cada 3 días` · `cada semana` · `los jueves` (cada 7 días, cayendo en jueves) | No se repite |
+| `acaba:` | `tras 1 día` / `tras 3 días` (contando el primero) · `tras 3 veces` (si se repite) · `día 20` · `al cumplirse` · `nunca` | `tras 1 día`; si se repite, `nunca` |
+| `momento:` | `mañana` · `tarde` · `anochecer` (o `al caer el sol`) · `noche` | Cualquier momento |
+
+- **Los días de la semana.** El calendario de la banda sabe qué día de la semana fue el día 1 (se cambia en Calendario › Ajustar).
+  Por eso «martes» o «los jueves» se convierten en días del calendario.
+- **«Al cumplirse» y «nunca»** dejan la misión sin último día. Cuando el aviso se cierra en el Cartel, sus eventos pendientes se
+  cierran con él: «Cumplido» si se cumplió y «Perdido» si falló, la banda lo rechazó, se retiró o caducó.
+- **Una línea que no se entiende** («acaba: pronto») deja el valor por defecto. La hoja la muestra como duda.
+
+**Lo que hace la pantalla con ellas:**
+
+- **«Misiones de esta escena»** dice debajo de cada misión cuándo pasa («Al día siguiente de aceptarla · un día · al anochecer»).
+- **La hoja «Añadir al panel de la banda»** tiene el recuadro «Calendario de la banda». Propone el evento contado desde hoy en el
+  calendario de la banda: primer día, último día (vacío: sin plazo), cada cuántos días se repite y momento del día. Todo se puede
+  cambiar antes de guardar.
+  - El evento va enlazado con el aviso y con la misión. Queda oculto para los jugadores, salvo que actives «Los jugadores lo ven».
+  - Si la misión tiene último día, el aviso recibe ese día como plazo, que los jugadores no ven.
+  - **«Contar desde que la banda la acepte»** viene activado cuando la misión empieza «al aceptarla» (o unos días después). Si la
+    banda la acepta otro día en el Cartel, el evento y el plazo del aviso se mueven para contar desde ese día. Un evento semanal
+    conserva su día de la semana.
+  - Si la misión ya tiene un evento pendiente, la hoja lo dice y no añade otro.
+- **La Reserva**, mientras la misión no está en el calendario, muestra lo que dice su guion en la fila «Calendario». Cuando ya está,
+  muestra sus eventos.
+
+Como `mision:`, son herramientas del director: en los guiones de campaña solo van si Xavi lo aprueba. Lo leen
+`src/pages/pantalla/calendarioMision.ts` (y `dividirGuion` / `leerEscena` en `guion.ts`); el calendario está descrito en
+`docs/banda/propuesta-calendario.md`.
 
 ## Las fichas del libro
 

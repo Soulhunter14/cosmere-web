@@ -15,6 +15,15 @@
   un lunes, 7. Su resumen tiene una sección «Calendario» (antes → después y lo que vence).
 - **Eventos.** Un evento es un día, una ventana («del día 3 al 7») o algo que se repite («cada 7 días desde el día 4»), con una parte
   del día opcional (por la mañana, por la tarde, al anochecer, de noche) y un enlace opcional a un aviso del Cartel o a una meta.
+  - Desde el 6 dic 2026 (`VERSION_BANDA` 8), una ventana puede no tener último día: «Desde el día 4, sin plazo». Solo sale en la
+    rejilla su primer día, nunca vence y se cierra a mano o con su aviso.
+  - Lo que se repite puede tener último día («cada jueves desde el día 4 hasta el 25»). Cuando pasa, vence como los demás. Sin último
+    día, se repite siempre, como los eventos que ya había.
+  - Un evento enlazado con un aviso puede **contar desde que la banda lo acepte** (`EventoPrivado.alAceptar`, en días). Al aceptarlo
+    en el Cartel, el evento y el plazo del aviso se mueven a ese día. Un evento semanal conserva su día de la semana.
+  - **Al cerrarse un aviso**, sus eventos pendientes se cierran con él: «Cumplido» si se cumplió y «Perdido» en los demás casos.
+  - Las misiones de la pantalla llegan al calendario desde la hoja «Añadir al panel de la banda», con lo que dice su guion
+    (`docs/pantalla-director/guion-formato.md`, «El calendario de una misión»).
 - **Solapes.** Dos eventos pendientes de un día (o que se repiten) el mismo día y a la misma parte del día **se solapan**: la banda no
   llega a todo. Se marcan en la rejilla (borde rojo y aviso) y en la tarjeta. Las ventanas no se solapan.
 - **Vencer.** Un evento vence cuando pasa su último día (`hasta`, o el «último día real» del director). Nunca cambia solo: aparece en
@@ -42,7 +51,8 @@
 
 ## Datos (sin API ni migración)
 
-- `VERSION_BANDA = 6`. Una app vieja abre una hoja v6 en solo lectura. La hoja es JSON opaco para la API.
+- `VERSION_BANDA = 6` (8 desde el 6 dic 2026: `hasta` puede ser null y `EventoPrivado.alAceptar`). Una app vieja abre una hoja más
+  nueva en solo lectura. La hoja es JSON opaco para la API.
 - Público (`BandaEstado.calendario`): `{ dia, inicioSemana, eventos: EventoCalendario[] }`. `EventoCalendario`: `id, titulo, texto,
   desde, hasta, momento, cadaDias, enlace, estado ('pendiente'|'cumplido'|'perdido'|'cambiado'), desenlace, creadoEn, cerradoEn`.
   El historial cerrado se recorta a 150 eventos.

@@ -14,7 +14,7 @@ import { eventoAbierto, type BandaEstado, type BandaSecretos, type EstadoEvento 
 import type { CtxBanda, DocBanda, OpBanda } from './operaciones'
 import {
   DIAS_CORTOS, ESTADO_EVENTO, MOMENTO, borrarEvento, cambiarVisibilidadEvento, cuando, cuandoEvento, delDia, diaSemana, eventosVistos,
-  fechaTexto, nombreDia, nombreEnlace, pendientes, plazosAvisos, quedaTexto, reabrirEvento, solapesDelDia, ultimoDia, vencido,
+  fechaTexto, nombreDia, nombreEnlace, pendientes, plazosAvisos, quedaTexto, reabrirEvento, solapesDelDia, vencido,
   type EventoVisto, type PlazoAviso,
 } from './calendario'
 import { AjustarCalendarioSheet, CerrarEventoSheet, EventoSheet, PasarDiasSheet, PosponerSheet } from './hojasCalendario'
@@ -395,7 +395,7 @@ function TarjetaEvento({ v, banda, hoy, solapa, acciones }: {
           <Lock size={14} aria-hidden style={{ flexShrink: 0, marginTop: 3 }} />
           <div style={{ display: 'grid', gap: 2 }}>
             <span className="sr-only">Solo el director: </span>
-            {p.hastaReal !== null && <span>Último día real: día {ultimoDia(v)} ({nombreDia(banda.calendario, ultimoDia(v))})</span>}
+            {p.hastaReal !== null && <span>Último día real: día {p.hastaReal} ({nombreDia(banda.calendario, p.hastaReal)})</span>}
             {p.mision && <span>Misión de la pantalla: {p.mision}</span>}
             {p.notas && <span style={{ whiteSpace: 'pre-line' }}>{p.notas}</span>}
             {p.siCaduca && <span>Si pasa sin la banda: {p.siCaduca}</span>}

@@ -7,6 +7,8 @@ import type { BandaEstado, BandaSecretos } from '../banda/estado'
 import { claveMision, type AvisoMision } from '../banda/misiones'
 import { ESTADO_AVISO } from '../banda/etiquetas'
 import type { SituacionMision } from './reserva'
+import { leerEscena } from './guion'
+import type { CalendarioMision } from './calendarioMision'
 
 export type EstadoMision = 'cumplida' | 'fallida' | 'caducada' | 'jugada' | 'omitida' | 'en-sesion' | 'en-curso' | 'en-cartel' | 'en-reserva' | 'sin-preparar'
 
@@ -72,4 +74,16 @@ export function misionesFueraDeReserva(d: DatosBanda, gruposReserva: string[]): 
   for (const a of [...d.secretos.borradores, ...d.banda.cartel]) anadir(d.secretos.cartel[a.id]?.mision ?? '')
   for (const p of Object.values(d.secretos.calendario.privados)) anadir(p.mision)
   return fuera
+}
+
+/**
+ * When a mission happens, as its guion says it (the `empieza:`/`repite:`/`acaba:`/`momento:` lines of its `# Grupo`, copied into each
+ * scene): from the first of its scenes that has them, in the reserve, the session or the history; null = it does not say
+ */
+export function calendarioDeMision(s: SituacionMision): CalendarioMision | null {
+  for (const e of [...s.enReserva, ...s.enSesion, ...s.archivadas]) {
+    const c = leerEscena(e.md).calendario
+    if (c) return c
+  }
+  return null
 }

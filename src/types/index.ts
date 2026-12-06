@@ -608,6 +608,24 @@ export interface GmScreen {
   updatedAt: string | null
 }
 
+/**
+ * «Transcripción» of the GM screen (`TranscriptLineResponse`): a line heard on the call where the session is recorded (`voz`) or
+ * a note taken from it (`nota`), sent from outside the app (scripts/transcripcion/enviar.mjs). Director only.
+ */
+export interface LineaTranscripcion {
+  id: number
+  /** When it was said (ISO, UTC) */
+  en: string
+  tipo: 'voz' | 'nota'
+  /** Speaker label of a heard line ('' unknown) */
+  quien: string
+  /** Tag of a note («Pista», «PNJ»…), '' */
+  etiqueta: string
+  texto: string
+  /** A note: what the director did with it; a heard line: '' */
+  estado: '' | 'pendiente' | 'bitacora' | 'descartada'
+}
+
 /** «La mesa» (`MesaResponse`): what the players read of the director's screen, a JSON object the web owns (src/pages/mesa/publica.ts) */
 export interface MesaDoc {
   state: unknown

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  BookMarked, BookOpen, Check, ChevronLeft, CloudOff, Dices, Film, LoaderCircle, NotebookPen, PanelRightClose, PanelRightOpen, Projector, RefreshCw,
+  AudioLines, BookMarked, BookOpen, Check, ChevronLeft, CloudOff, Dices, Film, LoaderCircle, NotebookPen, PanelRightClose, PanelRightOpen, Projector, RefreshCw,
   Swords, Timer, TriangleAlert, Users, type LucideIcon,
 } from 'lucide-react'
 import { gmScreenApi } from '../../api/gmScreen'
@@ -24,6 +24,7 @@ import { BandaEscenaProvider } from './BandaDeEscena'
 import { PanelGrupo } from './PanelGrupo'
 import { PanelTiradas } from './PanelTiradas'
 import { PanelBitacora } from './PanelBitacora'
+import { PanelTranscripcion } from './PanelTranscripcion'
 import { PanelMesa, PreguntaNieblaRetrato } from './PanelMesa'
 import { PanelCreacion } from './PanelCreacion'
 import { useCreacionPantalla } from './creacionPantalla'
@@ -39,12 +40,13 @@ const PANELES: Record<PanelId, { label: string; icon: LucideIcon; render: () => 
   grupo: { label: 'Grupo', icon: Users, render: () => <PanelGrupo /> },
   tiradas: { label: 'Tiradas', icon: Dices, render: () => <PanelTiradas /> },
   bitacora: { label: 'Bitácora', icon: NotebookPen, render: () => <PanelBitacora /> },
+  transcripcion: { label: 'Transcripción', icon: AudioLines, render: () => <PanelTranscripcion /> },
   mesa: { label: 'Mesa', icon: Projector, render: () => <PanelMesa /> },
   creacion: { label: 'Creación', icon: Film, render: () => <PanelCreacion /> },
 }
 /** Left pane: what is happening (story, book, fight, party); right pane: what comes in, what is noted and what the players see */
 const PANEL_A: PanelId[] = ['escena', 'libro', 'encuentro', 'grupo']
-const PANEL_B: PanelId[] = ['tiradas', 'bitacora', 'mesa', 'creacion']
+const PANEL_B: PanelId[] = ['tiradas', 'bitacora', 'transcripcion', 'mesa', 'creacion']
 const TODOS: PanelId[] = [...PANEL_A, ...PANEL_B]
 
 const esDe = (ids: PanelId[]) => (v: unknown): v is PanelId => typeof v === 'string' && ids.includes(v as PanelId)

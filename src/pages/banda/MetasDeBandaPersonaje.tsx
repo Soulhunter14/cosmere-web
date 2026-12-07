@@ -77,7 +77,7 @@ export default function MetasDeBandaPersonaje({ campaignId, characterId }: { cam
                 </p>
               )}
               <Link
-                to={`/campaigns/${campaignId}/banda`}
+                to={`/campaigns/${campaignId}/banda?pestana=metas`}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: fs.sm, fontWeight: 600, color: c.brand, minHeight: 44 }}
               >
                 Ver en la banda <ArrowRight size={15} aria-hidden />

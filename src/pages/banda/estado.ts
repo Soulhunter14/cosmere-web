@@ -14,12 +14,13 @@
  * (`AvisoPrivado.mision`) and the goal milestone it serves (`Aviso.hito`, docs/pantalla-director/misiones-activar.md); version 8, events
  * without an end (`EventoCalendario.hasta` null) and with an end when they repeat, events that count from the day the crew accepts their
  * notice (`EventoPrivado.alAceptar`, docs/pantalla-director/guion-formato.md «El calendario de una misión»), events linked with a contact
- * and the book's date of day 1 (`BandaCalendario.fechaInicio`). An older app would drop them on saving, so it opens a newer sheet read-only.
+ * and the book's date of day 1 (`BandaCalendario.fechaInicio`); version 9, «Lo sucedido» (`historia`, docs/banda/propuesta-lo-sucedido.md).
+ * An older app would drop them on saving, so it opens a newer sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 8
+export const VERSION_BANDA = 9
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -316,7 +317,7 @@ export interface MejoraOrganizacion {
 }
 
 export type TipoMovimiento = 'tesoreria' | 'notoriedad' | 'reputacion' | 'escala' | 'banda' | 'refugio' | 'mejora'
-  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'meta' | 'nota' | 'calendario'
+  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'meta' | 'nota' | 'calendario' | 'historia'
 
 export interface Movimiento {
   id: string
@@ -337,7 +338,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 8
+  version: 9
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -370,9 +371,35 @@ export interface BandaEstado {
   calendario: BandaCalendario
   /** Organization upgrades the crew has, in the order it got them */
   mejorasOrganizacion: MejoraOrganizacion[]
+  /** «Lo sucedido»: the story so far, one uploaded session each, by number (docs/banda/propuesta-lo-sucedido.md) */
+  historia: SesionHistoria[]
   /** Most recent first, at most MAX_REGISTRO */
   registro: Movimiento[]
 }
+
+// ─── «Lo sucedido» (docs/banda/propuesta-lo-sucedido.md) ───────────────────
+
+/**
+ * One session of the story so far, as the director uploaded it (a Markdown file, never edited in the app): its scenes are the `## `
+ * headings of `md`, read by historia.ts. Everyone who sees the crew sheet reads it
+ */
+export interface SesionHistoria {
+  id: string
+  /** Session number: one entry per number (uploading it again replaces it) */
+  numero: number
+  titulo: string
+  /** When it was played, as written in the file («6 de diciembre de 2026»); '' = not given */
+  fecha: string
+  /** The Markdown after the front matter */
+  md: string
+  /** ISO date of the upload */
+  subidaEn: string
+  /** Display name of who uploaded it */
+  autor: string
+}
+
+/** Longest Markdown of one session (the whole sheet is capped at 1 MB by the server) */
+export const MAX_MD_HISTORIA = 60_000
 
 // ─── Calendar (docs/banda/propuesta-calendario.md) ─────────────────────────
 
@@ -551,7 +578,7 @@ const RELACIONES = ['hostil', 'tensa', 'neutral', 'aliada', 'leal'] as const
 const PAPELES = ['contacto', 'patrocinador', 'companero'] as const
 const TIPOS_MOVIMIENTO = [
   'tesoreria', 'notoriedad', 'reputacion', 'escala', 'banda', 'refugio', 'mejora', 'trabajador', 'contacto', 'semanas', 'almacen', 'mercado',
-  'cartel', 'meta', 'nota', 'calendario',
+  'cartel', 'meta', 'nota', 'calendario', 'historia',
 ] as const
 const MOMENTOS = ['manana', 'tarde', 'anochecer', 'noche'] as const
 const ESTADOS_EVENTO = ['pendiente', 'cumplido', 'perdido', 'cambiado'] as const
@@ -954,8 +981,24 @@ export function normalizarBanda(raw: unknown): BandaEstado {
     metas: arr(r.metas).map(normalizarMeta),
     calendario: normalizarCalendario(r.calendario),
     mejorasOrganizacion: arr(r.mejorasOrganizacion).map(normalizarMejoraOrganizacion),
+    historia: normalizarHistoria(r.historia),
     registro: arr(r.registro).map(normalizarMovimiento).slice(0, MAX_REGISTRO),
   }
+}
+
+/** The sessions of «Lo sucedido» in order, one per number (the last one stored wins) */
+function normalizarHistoria(v: unknown): SesionHistoria[] {
+  const porNumero = new Map<number, SesionHistoria>()
+  for (const x of arr(v)) {
+    const r = obj(x)
+    const numero = Math.round(num(r.numero, NaN))
+    if (!Number.isFinite(numero) || numero < 0) continue
+    porNumero.set(numero, {
+      id: conId(r), numero, titulo: str(r.titulo), fecha: str(r.fecha), md: str(r.md).slice(0, MAX_MD_HISTORIA),
+      subidaEn: str(r.subidaEn, new Date(0).toISOString()), autor: str(r.autor),
+    })
+  }
+  return [...porNumero.values()].sort((a, b) => a.numero - b.numero)
 }
 
 /**

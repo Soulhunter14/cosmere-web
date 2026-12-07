@@ -27,6 +27,7 @@ const TIPO: Record<TipoMovimiento, string> = {
   cartel: 'Cartel',
   meta: 'Metas',
   calendario: 'Calendario',
+  historia: 'Lo sucedido',
   nota: 'Nota',
 }
 

@@ -43,7 +43,8 @@ export interface AporteDatos { characterId: number; nombre: string; cantidad: nu
 export interface EntradaAlmacen { peticion: EntrarAlmacenRequest; optimista: OpBanda }
 
 /** A lot leaves the store for a character's inventory: who, why, and the closed lot on screen while the server moves it */
-export interface SalidaAlmacen { loteId: string; characterId: number; motivo: string; optimista: OpBanda }
+/** Units of a lot a character takes out of the store: `cantidad` (all of them when null) and the id of the closed lot of a part */
+export interface SalidaAlmacen { loteId: string; characterId: number; motivo: string; cantidad: number | null; loteNuevoId: string; optimista: OpBanda }
 
 export function useBanda(campaignId: number) {
   const qc = useQueryClient()
@@ -212,7 +213,7 @@ export function useBanda(campaignId: number) {
 
   /** A lot leaves the store for a character's inventory (the server puts it there). Throws like `aplicar` */
   const sacarAlmacen = useCallback((s: SalidaAlmacen) => {
-    const peticion = { characterId: s.characterId, motivo: s.motivo }
+    const peticion = { characterId: s.characterId, motivo: s.motivo, cantidad: s.cantidad, loteNuevoId: s.loteNuevoId }
     encolar({ tipo: 'servidor', characterId: s.characterId, enviar: () => crewApi.sacarAlmacen(campaignId, s.loteId, peticion) }, s.optimista)
   }, [campaignId, encolar])
 

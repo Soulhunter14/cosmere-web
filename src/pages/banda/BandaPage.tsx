@@ -3,10 +3,10 @@
  * players it is shared with act as their character (money, hiring, upgrades) and never see the director's private part; the rest never
  * see it (the server answers 403). Spec: docs/banda/propuesta.md.
  */
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { BookOpenText, CalendarDays, ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
-import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Spinner, TabPanel, Tabs } from '../../components/ui'
+import { BookOpenText, ClipboardList, Eye, EyeOff, Lock, Pencil, RefreshCw, Share2, Users, Warehouse } from 'lucide-react'
+import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Segmented, Spinner, TabPanel, Tabs } from '../../components/ui'
 import { fadeEdge, useKeepSelectedTabVisible, useScrollFades } from '../../components/tabStripOverflow'
 import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
 import { formatMoneda, monedaImagen } from '../../lib/moneda'
@@ -27,24 +27,53 @@ import { PanelHistoria } from './PanelHistoria'
 import { guardarNotasSecretas } from './operaciones'
 import { textoSuave } from './etiquetas'
 
-type Tab = 'sucedido' | 'refugio' | 'metas' | 'cartel' | 'calendario' | 'almacen' | 'trabajadores' | 'contactos' | 'registro'
+/** The nine sections of the sheet; `?pestana=<section>` opens one (the GM screen's reserve links to `cartel`) */
+type Seccion = 'sucedido' | 'registro' | 'cartel' | 'metas' | 'calendario' | 'trabajadores' | 'contactos' | 'refugio' | 'almacen'
 
-const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
-  // The story so far, session by session (docs/banda/propuesta-lo-sucedido.md): the page opens on it once it has something
-  { id: 'sucedido', label: 'Lo sucedido', icon: BookOpenText },
-  { id: 'refugio', label: 'Refugio', icon: Warehouse },
-  // The crew's goals and organization upgrades (docs/banda/propuesta-metas.md)
-  { id: 'metas', label: 'Metas', icon: Target },
+/** The tabs of the strip: the sections grouped by their use at the table, chosen inside a tab with a `Segmented` */
+type Grupo = 'historia' | 'misiones' | 'gente' | 'refugio'
+
+const NOMBRE_SECCION: Record<Seccion, string> = {
+  // The story so far, session by session (docs/banda/propuesta-lo-sucedido.md)
+  sucedido: 'Lo sucedido',
+  registro: 'Registro',
   // The mission board (docs/banda/propuesta-cartel-misiones.md)
-  { id: 'cartel', label: 'Cartel', icon: ClipboardList },
+  cartel: 'Cartel',
+  // The crew's goals and organization upgrades (docs/banda/propuesta-metas.md)
+  metas: 'Metas',
   // In-game days, events and deadlines (docs/banda/propuesta-calendario.md)
-  { id: 'calendario', label: 'Calendario', icon: CalendarDays },
+  calendario: 'Calendario',
+  trabajadores: 'Trabajadores',
+  contactos: 'Contactos',
+  refugio: 'Refugio',
   // Only in a world with a black market (CatalogoBanda.mercadoNegro)
-  { id: 'almacen', label: 'Almacén', icon: Package },
-  { id: 'trabajadores', label: 'Trabajadores', icon: Users },
-  { id: 'contactos', label: 'Contactos', icon: Handshake },
-  { id: 'registro', label: 'Registro', icon: ScrollText },
+  almacen: 'Almacén',
+}
+
+// What happened, what comes next, who the crew counts on, and where it lives and what it keeps. Each tab opens on its first section.
+const GRUPOS: { id: Grupo; label: string; icon: typeof Users; secciones: Seccion[] }[] = [
+  { id: 'historia', label: 'Historia', icon: BookOpenText, secciones: ['sucedido', 'registro'] },
+  { id: 'misiones', label: 'Misiones', icon: ClipboardList, secciones: ['cartel', 'metas', 'calendario'] },
+  { id: 'gente', label: 'Gente', icon: Users, secciones: ['trabajadores', 'contactos'] },
+  { id: 'refugio', label: 'Refugio', icon: Warehouse, secciones: ['refugio', 'almacen'] },
 ]
+
+/** `?pestana=` takes a section (the old tab names) or a tab */
+function desdeEnlace(pestana: string | null): { grupo: Grupo | null; seccion: Seccion | null } {
+  const conSeccion = GRUPOS.find((g) => g.secciones.some((s) => s === pestana))
+  if (conSeccion) return { grupo: conSeccion.id, seccion: pestana as Seccion }
+  return { grupo: GRUPOS.find((g) => g.id === pestana)?.id ?? null, seccion: null }
+}
+
+/* From 640px the tabs get icons and their regular size; on phones they shrink to fit the row (as in HistoriaPage) */
+const WIDE_QUERY = '(min-width: 640px)'
+const subscribeWide = (onChange: () => void) => {
+  const mq = window.matchMedia(WIDE_QUERY)
+  mq.addEventListener('change', onChange)
+  return () => mq.removeEventListener('change', onChange)
+}
+const getWide = () => window.matchMedia(WIDE_QUERY).matches
+const getWideServer = () => false
 
 const ID_PREFIX = 'banda'
 
@@ -56,18 +85,23 @@ export function BandaPage() {
   const cfg = useWorldConfig()
   const campaign = useCampaignStore((s) => s.currentCampaign)
   const b = useBanda(cId)
-  // `?pestana=cartel` opens that tab (the GM screen's reserve links to a mission's notice)
+  // `?pestana=cartel` opens that section (the GM screen's reserve links to a mission's notice)
   const [params] = useSearchParams()
-  const [eleccion, setTab] = useState<Tab | null>(() => TABS.find((t) => t.id === params.get('pestana'))?.id ?? null)
-  // Until a tab is chosen: «Lo sucedido» when it tells something, otherwise the refuge
-  const tab: Tab = eleccion ?? (b.doc?.banda.historia.length ? 'sucedido' : 'refugio')
+  const [enlace] = useState(() => desdeEnlace(params.get('pestana')))
+  const [eleccion, setGrupo] = useState<Grupo | null>(enlace.grupo)
+  // The last section seen in each tab, to come back to it
+  const [ultima, setUltima] = useState<Partial<Record<Grupo, Seccion>>>(() => (enlace.grupo && enlace.seccion ? { [enlace.grupo]: enlace.seccion } : {}))
+  // Until a tab is chosen: the story when it tells something, otherwise the refuge
+  const grupo: Grupo = eleccion ?? (b.doc?.banda.historia.length ? 'historia' : 'refugio')
+  const wide = useSyncExternalStore(subscribeWide, getWide, getWideServer)
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [pista, setPista] = useState<Pista | null>(null)
-  // Nine tabs do not fit in 680 px: the strip scrolls, fades the edge that hides tabs and keeps the selected one in view
+  // Four tabs fit in a 375 px phone; should a narrower screen cut one, the strip scrolls, fades the edge that hides tabs and keeps
+  // the selected one in view
   const tabsRef = useRef<HTMLDivElement>(null)
   const conPestanas = b.carga === 'lista' && b.existe
   const fades = useScrollFades(tabsRef, conPestanas)
-  useKeepSelectedTabVisible(tabsRef, conPestanas, tab)
+  useKeepSelectedTabVisible(tabsRef, conPestanas, grupo)
 
   // A world without a crew sheet (Stormlight) has no such section
   if (!cfg.features.banda) return <Navigate to={`/campaigns/${campaignId}/home`} replace />
@@ -119,6 +153,10 @@ export function BandaPage() {
   }
 
   const tipo = catalogo.tiposOrganizacion.find((t) => t.id === banda.tipoOrganizacion)
+  const grupoDef = GRUPOS.find((g) => g.id === grupo) ?? GRUPOS[0]
+  const secciones = grupoDef.secciones.filter((s) => s !== 'almacen' || !!catalogo.mercadoNegro)
+  const recordada = ultima[grupo]
+  const seccion: Seccion = recordada && secciones.includes(recordada) ? recordada : secciones[0]
 
   return (
     <div style={page}>
@@ -181,56 +219,67 @@ export function BandaPage() {
 
       <div style={{ marginTop: 18 }}>
         <div ref={tabsRef} style={{ position: 'relative' }}>
-          <Tabs<Tab>
+          <Tabs<Grupo>
             idPrefix={ID_PREFIX}
             ariaLabel="Secciones de la banda"
-            value={tab}
-            onChange={setTab}
+            value={grupo}
+            onChange={setGrupo}
             stretch
-            tabs={TABS.filter((t) => t.id !== 'almacen' || !!catalogo.mercadoNegro).map((t) => ({ id: t.id, label: t.label, icon: <t.icon size={16} aria-hidden /> }))}
+            size={wide ? 'md' : 'sm'}
+            tabs={GRUPOS.map((g) => ({ id: g.id, label: g.label, icon: wide ? <g.icon size={16} aria-hidden /> : undefined }))}
           />
           {fades.start && <span aria-hidden style={fadeEdge('left')} />}
           {fades.end && <span aria-hidden style={fadeEdge('right')} />}
         </div>
-        <TabPanel idPrefix={ID_PREFIX} id={tab} style={{ paddingTop: 14 }}>
-          {tab === 'sucedido' && <PanelHistoria banda={banda} editable={b.editable} aplicar={b.aplicar} />}
-          {tab === 'refugio' && (
+        <TabPanel idPrefix={ID_PREFIX} id={grupo} style={{ paddingTop: 12 }}>
+          {secciones.length > 1 && (
+            <Segmented<Seccion>
+              ariaLabel={`Sección de ${grupoDef.label}`}
+              size="sm"
+              value={seccion}
+              onChange={(s) => setUltima((u) => ({ ...u, [grupo]: s }))}
+              options={secciones.map((s) => ({ value: s, label: NOMBRE_SECCION[s] }))}
+              style={{ marginBottom: 14 }}
+            />
+          )}
+          {seccion === 'sucedido' && <PanelHistoria banda={banda} editable={b.editable} aplicar={b.aplicar} />}
+          {seccion === 'refugio' && (
             <PanelRefugio
               banda={banda} secretos={secretos} catalogo={catalogo} era={b.era} editable={b.editable} puedeActuar={b.puedeActuar}
               actores={b.actores} dinero={dinero} aplicar={b.aplicar}
             />
           )}
-          {tab === 'metas' && (
+          {seccion === 'metas' && (
             <PanelMetas banda={banda} secretos={b.esDirector ? secretos : null} catalogo={catalogo} era={b.era} editable={b.editable} actores={b.actores} aplicar={b.aplicar} />
           )}
-          {tab === 'cartel' && (
+          {seccion === 'cartel' && (
             <PanelCartel
               banda={banda} secretos={b.esDirector ? secretos : null} editable={b.editable} puedeActuar={b.puedeActuar} dinero={dinero} aplicar={b.aplicar}
               campaignId={cId}
             />
           )}
-          {tab === 'calendario' && (
+          {seccion === 'calendario' && (
             <PanelCalendario
               doc={b.doc} secretos={b.esDirector ? secretos : null} editable={b.editable} campaignId={cId} crearCtx={b.ctx} aplicar={b.aplicar}
             />
           )}
-          {tab === 'almacen' && catalogo.mercadoNegro && (
+          {seccion === 'almacen' && catalogo.mercadoNegro && (
             <PanelAlmacen
               doc={b.doc} catalogo={catalogo} era={b.era} campaignId={cId} editable={b.editable} puedeActuar={b.puedeActuar}
               actores={b.actores} personajes={b.personajes} dinero={dinero} aplicar={b.aplicar}
               entrarAlmacen={b.entrarAlmacen} sacarAlmacen={b.sacarAlmacen}
             />
           )}
-          {tab === 'trabajadores' && (
+          {seccion === 'trabajadores' && (
             <PanelTrabajadores
               banda={banda} secretos={secretos} catalogo={catalogo} era={b.era} editable={b.editable} puedeActuar={b.puedeActuar}
               actores={b.actores} dinero={dinero} aplicar={b.aplicar}
             />
           )}
-          {tab === 'contactos' && (
+          {seccion === 'contactos' && (
             <PanelContactos banda={banda} secretos={b.esDirector ? secretos : null} catalogo={catalogo} era={b.era} editable={b.editable} aplicar={b.aplicar} />
           )}
-          {tab === 'registro' && (
+          {seccion === 'registro' && (
             <PanelRegistro banda={banda} privados={b.esDirector ? secretos.registro : []} sucesos={b.esDirector ? secretos.sucesos : []} editable={b.editable} dinero={dinero} aplicar={b.aplicar} />
           )}
         </TabPanel>

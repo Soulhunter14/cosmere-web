@@ -5,7 +5,7 @@
  */
 import { useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { CalendarDays, ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
+import { BookOpenText, CalendarDays, ClipboardList, Eye, EyeOff, Handshake, Lock, Package, Pencil, RefreshCw, ScrollText, Share2, Target, Users, Warehouse } from 'lucide-react'
 import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Spinner, TabPanel, Tabs } from '../../components/ui'
 import { fadeEdge, useKeepSelectedTabVisible, useScrollFades } from '../../components/tabStripOverflow'
 import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
@@ -23,12 +23,15 @@ import { PanelContactos } from './PanelContactos'
 import { PanelMetas } from './PanelMetas'
 import { PanelRegistro } from './PanelRegistro'
 import { PanelCalendario } from './PanelCalendario'
+import { PanelHistoria } from './PanelHistoria'
 import { guardarNotasSecretas } from './operaciones'
 import { textoSuave } from './etiquetas'
 
-type Tab = 'refugio' | 'metas' | 'cartel' | 'calendario' | 'almacen' | 'trabajadores' | 'contactos' | 'registro'
+type Tab = 'sucedido' | 'refugio' | 'metas' | 'cartel' | 'calendario' | 'almacen' | 'trabajadores' | 'contactos' | 'registro'
 
 const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
+  // The story so far, session by session (docs/banda/propuesta-lo-sucedido.md): the page opens on it once it has something
+  { id: 'sucedido', label: 'Lo sucedido', icon: BookOpenText },
   { id: 'refugio', label: 'Refugio', icon: Warehouse },
   // The crew's goals and organization upgrades (docs/banda/propuesta-metas.md)
   { id: 'metas', label: 'Metas', icon: Target },
@@ -55,10 +58,12 @@ export function BandaPage() {
   const b = useBanda(cId)
   // `?pestana=cartel` opens that tab (the GM screen's reserve links to a mission's notice)
   const [params] = useSearchParams()
-  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === params.get('pestana'))?.id ?? 'refugio')
+  const [eleccion, setTab] = useState<Tab | null>(() => TABS.find((t) => t.id === params.get('pestana'))?.id ?? null)
+  // Until a tab is chosen: «Lo sucedido» when it tells something, otherwise the refuge
+  const tab: Tab = eleccion ?? (b.doc?.banda.historia.length ? 'sucedido' : 'refugio')
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [pista, setPista] = useState<Pista | null>(null)
-  // Eight tabs do not fit in 680 px: the strip scrolls, fades the edge that hides tabs and keeps the selected one in view
+  // Nine tabs do not fit in 680 px: the strip scrolls, fades the edge that hides tabs and keeps the selected one in view
   const tabsRef = useRef<HTMLDivElement>(null)
   const conPestanas = b.carga === 'lista' && b.existe
   const fades = useScrollFades(tabsRef, conPestanas)
@@ -188,6 +193,7 @@ export function BandaPage() {
           {fades.end && <span aria-hidden style={fadeEdge('right')} />}
         </div>
         <TabPanel idPrefix={ID_PREFIX} id={tab} style={{ paddingTop: 14 }}>
+          {tab === 'sucedido' && <PanelHistoria banda={banda} editable={b.editable} aplicar={b.aplicar} />}
           {tab === 'refugio' && (
             <PanelRefugio
               banda={banda} secretos={secretos} catalogo={catalogo} era={b.era} editable={b.editable} puedeActuar={b.puedeActuar}

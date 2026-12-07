@@ -21,7 +21,7 @@ import {
 } from './estado'
 import {
   anotar, borrarMercancia, cambiarPrecio, editarMercancia, entrarMercancia, ponerALaVenta, requisarMercancia, retirarDeLaVenta,
-  sacarDelAlmacen, tasarMercancia, venderEnMano, type DatosMercancia, type DocBanda, type OpBanda,
+  sacarDelAlmacen, tasarMercancia, textoSalida, venderEnMano, type DatosMercancia, type DocBanda, type OpBanda,
 } from './operaciones'
 import type { EntradaAlmacen, SalidaAlmacen } from './useBanda'
 import { multiplicadorEscasez, probabilidadAcumulada, probabilidadVenta, puntosDeLaBanda } from './mercadoNegro'
@@ -752,8 +752,9 @@ function PrecioSheet({ lote, doc, catalogo, esDirector, actores, dinero, onClose
 }
 
 /**
- * Withdraw a lot from sale, or take it out of the store (it stays in the history): both ask first, and who does it. A character takes
- * it to their inventory (the server moves it); the director, as the director, only takes it out of the store
+ * Withdraw a lot from sale, or take units of it out of the store (they stay in the history): both ask first, and who does it. Out of a
+ * lot of several units one or more are taken (one by default) and the rest stays. A character takes them to their inventory (the
+ * server moves them); the director, as the director, only takes them out of the store
  */
 function SalidaSheet({ modo, lote, esDirector, actores, onClose, aplicar, sacarAlmacen }: {
   modo: 'retirar' | 'sacar'
@@ -768,18 +769,28 @@ function SalidaSheet({ modo, lote, esDirector, actores, onClose, aplicar, sacarA
   const opciones = actores.filter((a) => esDirector || a.tipo === 'pj')
   const [actor, setActor] = useState<Actor | null>(opciones.length === 1 ? opciones[0] : null)
   const [motivo, setMotivo] = useState('')
+  const [cantidad, setCantidad] = useState(1)
+  // The closed lot of the units taken when only part leaves: the same id in the local operation and in the server's
+  const [loteNuevoId] = useState(nuevoId)
   const { error, setError, ejecutar } = useEjecutar(aplicar)
+  const varias = lote.cantidad > 1
+  const n = varias ? Math.min(Math.max(cantidad, 1), lote.cantidad) : 1
+  const quedan = lote.cantidad - n
+  const queSale = nombreLote({ nombre: lote.nombre, cantidad: n })
 
   const confirmar = () => {
     if (retirar) return ejecutar(retirarDeLaVenta(lote.id, actor), onClose)
-    if (actor?.tipo !== 'pj') return ejecutar(sacarDelAlmacen(lote.id, actor, motivo), onClose)
+    const op = sacarDelAlmacen(lote.id, actor, motivo, n, loteNuevoId)
+    if (actor?.tipo !== 'pj') return ejecutar(op, onClose)
     try {
       sacarAlmacen({
         loteId: lote.id,
         characterId: actor.characterId,
         // The same ledger text the local operation writes
-        motivo: `Sale del almacén: ${nombreLote(lote)}${motivo.trim() ? ` (${motivo.trim()})` : ''}`,
-        optimista: sacarDelAlmacen(lote.id, actor, motivo),
+        motivo: textoSalida(lote, n, motivo),
+        cantidad: n,
+        loteNuevoId,
+        optimista: op,
       })
       onClose()
     } catch (e) {
@@ -791,12 +802,13 @@ function SalidaSheet({ modo, lote, esDirector, actores, onClose, aplicar, sacarA
     <Sheet
       open
       onClose={onClose}
-      title={retirar ? `¿Retirar ${nombreLote(lote)} de la venta?` : `¿Sacar ${nombreLote(lote)} del almacén?`}
+      title={retirar ? `¿Retirar ${nombreLote(lote)} de la venta?` : `¿Sacar ${queSale} del almacén?`}
       description={retirar
         ? 'Vuelve a «Guardado» y las semanas a la venta empiezan de nuevo.'
-        : actor?.tipo === 'pj'
-          ? `Va al inventario de ${actor.nombre} y el lote queda en el historial.`
-          : actor ? 'Como director, sale del almacén sin ir a ningún inventario; queda en el historial.' : 'Va al inventario de quien lo saca y el lote queda en el historial.'}
+        : `${actor?.tipo === 'pj'
+          ? `Va al inventario de ${actor.nombre} y queda en el historial.`
+          : actor ? 'Como director, sale del almacén sin ir a ningún inventario; queda en el historial.' : 'Va al inventario de quien lo saca y queda en el historial.'}${
+          quedan > 0 ? ` En el almacén ${quedan === 1 ? 'queda 1' : `quedan ${quedan}`}.` : ''}`}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button variant="ghost" onClick={onClose}>{retirar ? 'No retirar' : 'No sacar'}</Button>
@@ -808,6 +820,9 @@ function SalidaSheet({ modo, lote, esDirector, actores, onClose, aplicar, sacarA
     >
       <div style={{ display: 'grid', gap: 14 }}>
         <SelectorActor actores={opciones} valor={actor} onChange={setActor} conDirector={esDirector} etiqueta={retirar ? '¿Quién lo retira?' : '¿Quién se lo lleva?'} />
+        {!retirar && varias && (
+          <Stepper label={`¿Cuántos? (hay ${lote.cantidad})`} value={n} onChange={setCantidad} min={1} max={lote.cantidad} />
+        )}
         {!retirar && (
           <Field label="Motivo" hint="Opcional; queda en el registro.">
             <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Lo usa Vin en el golpe" maxLength={120} />

@@ -816,13 +816,30 @@ export const retirarDeLaVenta = (id: string, actor: Actor | null): OpBanda => (d
   }))
 }
 
-/** A character takes the lot out of the store: it stays in the history */
-export const sacarDelAlmacen = (id: string, actor: Actor | null, motivo: string): OpBanda => (doc, ctx) => {
+/** Ledger text of units taken out of the store; the server writes the one the web sends */
+export const textoSalida = (m: Pick<Mercancia, 'nombre'>, cantidad: number, motivo: string) =>
+  `Sale del almacén: ${nombreLote({ nombre: m.nombre, cantidad })}${motivo.trim() ? ` (${motivo.trim()})` : ''}`
+
+/**
+ * A character takes units of a lot out of the store (all of them by default). The whole lot closes and stays in the history; part of
+ * it leaves the lot open with the units left (its id, price and weeks on sale), and the units taken stay in the history as a closed lot
+ * of their own, `loteNuevoId` (the API does the same: CrewSheetService.SacarAlmacenAsync)
+ */
+export const sacarDelAlmacen = (
+  id: string, actor: Actor | null, motivo: string, cantidad: number | null = null, loteNuevoId: string = nuevoId(),
+): OpBanda => (doc, ctx) => {
   const quien = exigirActor(actor)
   const m = loteAbierto(doc, id)
-  return conBanda(doc, anotar(cambiarLote(doc.banda, id, { situacion: 'retirada', precio: null, cerradaEn: ctx.ahora }), ctx, {
-    tipo: 'almacen', actor: quien, objetivo: m.nombre, motivo: `Sale del almacén: ${nombreLote(m)}${motivo.trim() ? ` (${motivo.trim()})` : ''}`,
-  }))
+  const n = cantidad ?? m.cantidad
+  if (!Number.isInteger(n) || n < 1 || n > m.cantidad) throw new ErrorBanda(`La cantidad va de 1 a ${m.cantidad}.`)
+  const b = n === m.cantidad
+    ? cambiarLote(doc.banda, id, { situacion: 'retirada', precio: null, cerradaEn: ctx.ahora })
+    : (() => {
+        const resto = cambiarLote(doc.banda, id, { cantidad: m.cantidad - n })
+        const salida: Mercancia = { ...m, id: loteNuevoId, cantidad: n, situacion: 'retirada', precio: null, cerradaEn: ctx.ahora }
+        return { ...resto, almacen: [...resto.almacen, salida] }
+      })()
+  return conBanda(doc, anotar(b, ctx, { tipo: 'almacen', actor: quien, objetivo: m.nombre, motivo: textoSalida(m, n, motivo) }))
 }
 
 /** The director values a lot that is not on the price table (or corrects its value) */

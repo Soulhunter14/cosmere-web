@@ -711,6 +711,10 @@ export interface SacarAlmacenRequest {
   characterId: number
   /** For the ledger (at most 200 characters) */
   motivo: string
+  /** Units taken, 1..the lot's; null = the whole lot */
+  cantidad?: number | null
+  /** Id of the closed lot of the units taken when only part leaves (the server makes another if it is taken) */
+  loteNuevoId?: string
 }
 
 export interface ShareCrewSheetRequest {

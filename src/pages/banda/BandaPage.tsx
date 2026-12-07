@@ -50,12 +50,12 @@ const NOMBRE_SECCION: Record<Seccion, string> = {
   almacen: 'Almacén',
 }
 
-// What happened, what comes next, who the crew counts on, and where it lives and what it keeps. Each tab opens on its first section.
+// Where the crew lives and what it keeps, what comes next, who it counts on, and what happened. Each tab opens on its first section.
 const GRUPOS: { id: Grupo; label: string; icon: typeof Users; secciones: Seccion[] }[] = [
-  { id: 'historia', label: 'Historia', icon: BookOpenText, secciones: ['sucedido', 'registro'] },
+  { id: 'refugio', label: 'Refugio', icon: Warehouse, secciones: ['refugio', 'almacen'] },
   { id: 'misiones', label: 'Misiones', icon: ClipboardList, secciones: ['cartel', 'metas', 'calendario'] },
   { id: 'gente', label: 'Gente', icon: Users, secciones: ['trabajadores', 'contactos'] },
-  { id: 'refugio', label: 'Refugio', icon: Warehouse, secciones: ['refugio', 'almacen'] },
+  { id: 'historia', label: 'Historia', icon: BookOpenText, secciones: ['sucedido', 'registro'] },
 ]
 
 /** `?pestana=` takes a section (the old tab names) or a tab */

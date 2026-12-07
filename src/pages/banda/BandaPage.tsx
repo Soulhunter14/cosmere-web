@@ -88,11 +88,10 @@ export function BandaPage() {
   // `?pestana=cartel` opens that section (the GM screen's reserve links to a mission's notice)
   const [params] = useSearchParams()
   const [enlace] = useState(() => desdeEnlace(params.get('pestana')))
-  const [eleccion, setGrupo] = useState<Grupo | null>(enlace.grupo)
+  // The page opens on the first tab, the refuge, unless a link names another
+  const [grupo, setGrupo] = useState<Grupo>(enlace.grupo ?? GRUPOS[0].id)
   // The last section seen in each tab, to come back to it
   const [ultima, setUltima] = useState<Partial<Record<Grupo, Seccion>>>(() => (enlace.grupo && enlace.seccion ? { [enlace.grupo]: enlace.seccion } : {}))
-  // Until a tab is chosen: the story when it tells something, otherwise the refuge
-  const grupo: Grupo = eleccion ?? (b.doc?.banda.historia.length ? 'historia' : 'refugio')
   const wide = useSyncExternalStore(subscribeWide, getWide, getWideServer)
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [pista, setPista] = useState<Pista | null>(null)

@@ -1,20 +1,18 @@
 /**
- * «Lo sucedido»: the story so far, session by session and scene by scene, for everyone who sees the crew. The director uploads one
+ * «Lo sucedido»: the story so far, a ship's log told session by session, for everyone who sees the crew. The director uploads one
  * Markdown file per session (never edited here) and can take a session out. Spec: docs/banda/propuesta-lo-sucedido.md.
  */
 import { useState, type CSSProperties } from 'react'
 import { BookOpenText, FileUp, Trash2, Upload } from 'lucide-react'
 import { Button, ConfirmDialog, Disclosure, EmptyState, ErrorMessage, Field, IconButton, Sheet, Textarea } from '../../components/ui'
-import { CosmereIcon } from '../../components/CosmereIcon'
 import { SessionMedallion, TextoCronica } from '../../components/TextoCronica'
-import { buttonReset, c, eyebrow, font, fs, radius, titleText, tone } from '../../theme'
+import { c, eyebrow, font, fs, radius, tone } from '../../theme'
 import type { BandaEstado, SesionHistoria } from './estado'
 import { leerSesion, partirSesion, quitarSesionHistoria, subirSesionHistoria, type SesionLeida } from './historia'
 import type { OpBanda } from './operaciones'
 import { textoSuave, useEjecutar } from './etiquetas'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
-const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
 
 /** Long reading text, like a chronicle of the Diario but a size smaller: it is read on a phone at the table */
 const lectura: CSSProperties = {
@@ -54,7 +52,7 @@ export function PanelHistoria({ banda, editable, aplicar }: {
           icon={<BookOpenText size={28} aria-hidden />}
           title="Aún no hay nada contado"
           description={editable
-            ? 'Sube el .md de una sesión: cada «## » es una escena, contada de principio a fin.'
+            ? 'Sube el .md de una sesión: cada «## » es un lugar, y todo se lee seguido, como un diario de a bordo.'
             : 'El director contará aquí lo sucedido, sesión a sesión.'}
         />
       ) : (
@@ -83,50 +81,20 @@ function SesionCard({ sesion, abierta, editable, onQuitar }: {
   onQuitar: () => void
 }) {
   const { entrada, escenas, pendiente } = partirSesion(sesion.md)
-  const resumen = [sesion.fecha, `${escenas.length} escena${escenas.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
   return (
     <Disclosure
       defaultOpen={abierta}
       accent={c.goldOrnament}
       icon={<SessionMedallion n={sesion.numero} size={38} />}
       title={<><span style={{ ...eyebrow, display: 'block', color: c.gold, marginBottom: 2 }}>Sesión {sesion.numero}</span>{sesion.titulo}</>}
-      summary={resumen}
+      summary={sesion.fecha || undefined}
     >
-      <div style={stack(18)}>
+      <div style={stack(16)}>
         {entrada && <div style={{ ...lectura, fontStyle: 'italic', color: c.muted }}><TextoCronica texto={entrada} /></div>}
 
-        {escenas.length > 1 && (
-          <nav aria-label={`Escenas de la sesión ${sesion.numero}`}>
-            <ol style={{ ...listReset, ...stack(2), padding: '10px 12px', borderRadius: radius.md, background: c.s2, border: `1px solid ${c.border}` }}>
-              {escenas.map((e, k) => (
-                <li key={k} style={{ display: 'flex', gap: 8, fontSize: fs.sm, lineHeight: 1.5 }}>
-                  <span style={{ color: c.gold, fontVariantNumeric: 'tabular-nums', minWidth: 18 }}>{k + 1}.</span>
-                  <button
-                    type="button"
-                    onClick={() => document.getElementById(`${sesion.id}-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                    style={{ ...buttonReset, color: c.text, textAlign: 'left', cursor: 'pointer' }}
-                  >
-                    {e.titulo}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
-        )}
-
         {escenas.map((e, k) => (
-          <section key={k} id={`${sesion.id}-${k}`} aria-labelledby={`${sesion.id}-${k}-t`} style={{ ...stack(8), scrollMarginTop: 80 }}>
-            {k > 0 && (
-              <CosmereIcon
-                name="ornamento-filete"
-                size={5}
-                style={{ display: 'flex', width: '60%', height: 'auto', aspectRatio: '384.77 / 5.2', color: c.goldOrnament, margin: '0 auto 6px', opacity: 0.7 }}
-              />
-            )}
-            <div>
-              <span style={{ ...eyebrow, display: 'block', color: c.gold, marginBottom: 3 }}>Escena {k + 1}</span>
-              <h4 id={`${sesion.id}-${k}-t`} style={{ ...titleText, margin: 0, fontSize: fs.lg, color: c.text }}>{e.titulo}</h4>
-            </div>
+          <section key={k} aria-labelledby={`${sesion.id}-${k}-t`} style={stack(6)}>
+            <h4 id={`${sesion.id}-${k}-t`} style={{ ...eyebrow, margin: 0, color: c.gold }}>{e.titulo}</h4>
             <div style={lectura}><TextoCronica texto={e.texto} /></div>
           </section>
         ))}
@@ -149,7 +117,7 @@ function SesionCard({ sesion, abierta, editable, onQuitar }: {
   )
 }
 
-/** Upload one session: a .md file or its text pasted, a preview of how it splits into scenes, and publish */
+/** Upload one session: a .md file or its text pasted, a preview of how it splits into places, and publish */
 function SubirSesionSheet({ onClose, historia, aplicar }: {
   onClose: () => void
   historia: SesionHistoria[]

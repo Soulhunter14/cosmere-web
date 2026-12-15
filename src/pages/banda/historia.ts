@@ -1,6 +1,6 @@
 /**
- * «Lo sucedido»: the story so far on the crew sheet, one session per uploaded Markdown file, told scene by scene. The director uploads
- * it (it is never edited in the app) and everyone who sees the crew reads it. Format: docs/banda/propuesta-lo-sucedido.md.
+ * «Lo sucedido»: the story so far on the crew sheet, a ship's log with one session per uploaded Markdown file, split by place. The
+ * director uploads it (it is never edited in the app) and everyone who sees the crew reads it. Format: docs/banda/propuesta-lo-sucedido.md.
  */
 import { MAX_MD_HISTORIA, nuevoId, type SesionHistoria } from './estado'
 import { anotar, ErrorBanda, type OpBanda } from './operaciones'
@@ -13,7 +13,7 @@ export interface EscenaHistoria {
   texto: string
 }
 
-/** A session split for reading: what comes before the first scene, its scenes and what was left open */
+/** A session split for reading: what comes before the first place, its places (one `## ` each) and what was left open */
 export interface SesionPartida {
   entrada: string
   escenas: EscenaHistoria[]
@@ -44,11 +44,11 @@ export function leerSesion(texto: string): SesionLeida {
   const md = lineas.slice(fin + 1).join('\n').trim()
   if (!md) throw new ErrorBanda('El archivo no cuenta nada después de la cabecera.')
   if (md.length > MAX_MD_HISTORIA) throw new ErrorBanda(`El texto es demasiado largo (${md.length.toLocaleString('es')} caracteres; como mucho ${MAX_MD_HISTORIA.toLocaleString('es')}).`)
-  if (!partirSesion(md).escenas.length) throw new ErrorBanda('No hay ninguna escena: cada escena empieza con una línea «## Título de la escena».')
+  if (!partirSesion(md).escenas.length) throw new ErrorBanda('No hay ningún lugar: cada lugar empieza con una línea «## Nombre del lugar».')
   return { numero, titulo: titulo.slice(0, 160), fecha: (campos.fecha ?? '').slice(0, 80), md }
 }
 
-/** Splits the Markdown of a session by its `## ` headings: each one is a scene, except «Quedó pendiente» */
+/** Splits the Markdown of a session by its `## ` headings: each one is a place, except «Quedó pendiente» */
 export function partirSesion(md: string): SesionPartida {
   const entrada: string[] = []
   const escenas: { titulo: string; lineas: string[] }[] = []

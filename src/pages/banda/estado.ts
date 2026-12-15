@@ -14,13 +14,15 @@
  * (`AvisoPrivado.mision`) and the goal milestone it serves (`Aviso.hito`, docs/pantalla-director/misiones-activar.md); version 8, events
  * without an end (`EventoCalendario.hasta` null) and with an end when they repeat, events that count from the day the crew accepts their
  * notice (`EventoPrivado.alAceptar`, docs/pantalla-director/guion-formato.md «El calendario de una misión»), events linked with a contact
- * and the book's date of day 1 (`BandaCalendario.fechaInicio`); version 9, «Lo sucedido» (`historia`, docs/banda/propuesta-lo-sucedido.md).
+ * and the book's date of day 1 (`BandaCalendario.fechaInicio`); version 9, «Lo sucedido» (`historia`, docs/banda/propuesta-lo-sucedido.md);
+ * version 10, the city map with the places the director has revealed (`mapa`; the hidden ones in `BandaSecretos.mapa`,
+ * docs/banda/propuesta-mapa.md).
  * An older app would drop them on saving, so it opens a newer sheet read-only.
  */
 import type { RangoPnj } from '../../lib/banda/tipos'
 import type { ListaInventario } from '../../types'
 
-export const VERSION_BANDA = 9
+export const VERSION_BANDA = 10
 
 /** Cap of the ledger: the most recent movements are kept (the server keeps the same number when it writes a contribution) */
 export const MAX_REGISTRO = 400
@@ -317,7 +319,7 @@ export interface MejoraOrganizacion {
 }
 
 export type TipoMovimiento = 'tesoreria' | 'notoriedad' | 'reputacion' | 'escala' | 'banda' | 'refugio' | 'mejora'
-  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'meta' | 'nota' | 'calendario' | 'historia'
+  | 'trabajador' | 'contacto' | 'semanas' | 'almacen' | 'mercado' | 'cartel' | 'meta' | 'nota' | 'calendario' | 'historia' | 'mapa'
 
 export interface Movimiento {
   id: string
@@ -338,7 +340,7 @@ export interface Movimiento {
 }
 
 export interface BandaEstado {
-  version: 9
+  version: 10
   nombre: string
   concepto: string
   /** Id of the catalog's organization type */
@@ -373,8 +375,60 @@ export interface BandaEstado {
   mejorasOrganizacion: MejoraOrganizacion[]
   /** «Lo sucedido»: the story so far, one uploaded session each, by number (docs/banda/propuesta-lo-sucedido.md) */
   historia: SesionHistoria[]
+  /** The city map: its image and the places the players know (docs/banda/propuesta-mapa.md) */
+  mapa: MapaBanda
   /** Most recent first, at most MAX_REGISTRO */
   registro: Movimiento[]
+}
+
+// ─── The map (docs/banda/propuesta-mapa.md) ─────────────────────────────────
+
+/** Places a map keeps (the director's, revealed or not) */
+export const MAX_LUGARES_MAPA = 200
+
+/**
+ * The city map everyone who sees the crew reads: the clean image (no places drawn on it, e.g. the `-mesa.webp` of a mapkit map) and
+ * the places the director has revealed, in the order he revealed them (their number at the table is their position here)
+ */
+export interface MapaBanda {
+  /** Path or URL of the image (`/maps/legado/urteau-mesa.webp`); null = no map yet */
+  imagen: string | null
+  titulo: string
+  lugares: LugarConocido[]
+}
+
+/** A revealed place: a copy of the director's, without his note */
+export interface LugarConocido {
+  /** Same id as the director's place */
+  id: string
+  nombre: string
+  /** Position as a fraction of the image (0..1 from the left and from the top) */
+  x: number
+  y: number
+  /** What the players know of it */
+  nota: string
+  /** ISO date it was revealed */
+  reveladoEn: string
+}
+
+/** A place of the director's map: hidden until he reveals it (then it is also in MapaBanda.lugares) */
+export interface LugarMapa {
+  id: string
+  /** Key of the generated map (`astillero`), used to match places when a JSON is imported again; '' = added by hand */
+  clave: string
+  /** Its number on the director's printed map (0 = none) */
+  n: number
+  nombre: string
+  x: number
+  y: number
+  /** What the players will read once it is revealed */
+  notaPublica: string
+  /** Only the director reads it */
+  notaDirector: string
+}
+
+export interface SecretosMapa {
+  lugares: LugarMapa[]
 }
 
 // ─── «Lo sucedido» (docs/banda/propuesta-lo-sucedido.md) ───────────────────
@@ -555,6 +609,8 @@ export interface BandaSecretos {
   /** Goal id → the reward it will give, hidden from the players until the goal is concluded */
   recompensasMetas: Record<string, RecompensaMeta>
   calendario: SecretosCalendario
+  /** Every place of the map, revealed or not */
+  mapa: SecretosMapa
 }
 
 /** Whether the stored sheet exists: version 0 on the server = never saved */
@@ -578,7 +634,7 @@ const RELACIONES = ['hostil', 'tensa', 'neutral', 'aliada', 'leal'] as const
 const PAPELES = ['contacto', 'patrocinador', 'companero'] as const
 const TIPOS_MOVIMIENTO = [
   'tesoreria', 'notoriedad', 'reputacion', 'escala', 'banda', 'refugio', 'mejora', 'trabajador', 'contacto', 'semanas', 'almacen', 'mercado',
-  'cartel', 'meta', 'nota', 'calendario', 'historia',
+  'cartel', 'meta', 'nota', 'calendario', 'historia', 'mapa',
 ] as const
 const MOMENTOS = ['manana', 'tarde', 'anochecer', 'noche'] as const
 const ESTADOS_EVENTO = ['pendiente', 'cumplido', 'perdido', 'cambiado'] as const
@@ -982,8 +1038,40 @@ export function normalizarBanda(raw: unknown): BandaEstado {
     calendario: normalizarCalendario(r.calendario),
     mejorasOrganizacion: arr(r.mejorasOrganizacion).map(normalizarMejoraOrganizacion),
     historia: normalizarHistoria(r.historia),
+    mapa: normalizarMapa(r.mapa),
     registro: arr(r.registro).map(normalizarMovimiento).slice(0, MAX_REGISTRO),
   }
+}
+
+const fraccion = (v: unknown) => entre(num(v, 0.5), 0, 1)
+
+/** The public map: a place without a name is dropped, and each one appears once */
+function normalizarMapa(v: unknown): MapaBanda {
+  const r = obj(v)
+  const vistos = new Set<string>()
+  const lugares: LugarConocido[] = []
+  for (const x of arr(r.lugares).map(obj)) {
+    const id = str(x.id)
+    if (!id || vistos.has(id) || !str(x.nombre).trim()) continue
+    vistos.add(id)
+    lugares.push({ id, nombre: str(x.nombre), x: fraccion(x.x), y: fraccion(x.y), nota: str(x.nota), reveladoEn: str(x.reveladoEn, new Date(0).toISOString()) })
+  }
+  return { imagen: strONull(r.imagen), titulo: str(r.titulo), lugares: lugares.slice(0, MAX_LUGARES_MAPA) }
+}
+
+function normalizarSecretosMapa(v: unknown): SecretosMapa {
+  const vistos = new Set<string>()
+  const lugares: LugarMapa[] = []
+  for (const x of arr(obj(v).lugares).map(obj)) {
+    const id = conId(x)
+    if (vistos.has(id)) continue
+    vistos.add(id)
+    lugares.push({
+      id, clave: str(x.clave), n: Math.max(0, Math.round(num(x.n))), nombre: str(x.nombre, 'Lugar'), x: fraccion(x.x), y: fraccion(x.y),
+      notaPublica: str(x.notaPublica), notaDirector: str(x.notaDirector),
+    })
+  }
+  return { lugares: lugares.slice(0, MAX_LUGARES_MAPA) }
 }
 
 /** The sessions of «Lo sucedido» in order, one per number (the last one stored wins) */
@@ -1045,6 +1133,7 @@ export function normalizarSecretos(raw: unknown, rawEstado?: unknown): BandaSecr
     borradores: arr(r.borradores).map(normalizarAviso).map((a) => ({ ...a, estado: 'publicado' as const })),
     recompensasMetas,
     calendario: normalizarSecretosCalendario(r.calendario),
+    mapa: normalizarSecretosMapa(r.mapa),
   }
 }
 
@@ -1167,7 +1256,7 @@ export const necesitaMigrar = (raw: unknown): boolean =>
 /** An empty private part, for whoever cannot read the real one (a player) */
 export const secretosVacios = (): BandaSecretos => ({
   version: 1, notas: '', secretos: {}, trabajadores: {}, semanasSinSuceso: 0, sucesos: [], reputacion: {}, faccionesPropias: [], visibilidad: {}, registro: [],
-  cartel: {}, borradores: [], recompensasMetas: {}, calendario: { borradores: [], privados: {} },
+  cartel: {}, borradores: [], recompensasMetas: {}, calendario: { borradores: [], privados: {} }, mapa: { lugares: [] },
 })
 
 /** Version of the stored document: a newer app saved it, so this one must not overwrite it */

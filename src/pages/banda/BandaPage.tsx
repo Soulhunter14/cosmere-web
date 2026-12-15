@@ -5,7 +5,7 @@
  */
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { BookOpenText, ClipboardList, Eye, EyeOff, Lock, Pencil, RefreshCw, Share2, Users, Warehouse } from 'lucide-react'
+import { BookOpenText, ClipboardList, Eye, EyeOff, Lock, Map as MapaIcon, Pencil, RefreshCw, Share2, Users, Warehouse } from 'lucide-react'
 import { Button, EmptyState, ErrorMessage, IconButton, PageHeader, Segmented, Spinner, TabPanel, Tabs } from '../../components/ui'
 import { fadeEdge, useKeepSelectedTabVisible, useScrollFades } from '../../components/tabStripOverflow'
 import { useCampaignStore, useWorldConfig } from '../../store/campaignStore'
@@ -24,14 +24,15 @@ import { PanelMetas } from './PanelMetas'
 import { PanelRegistro } from './PanelRegistro'
 import { PanelCalendario } from './PanelCalendario'
 import { PanelHistoria } from './PanelHistoria'
+import { PanelMapa } from './PanelMapa'
 import { guardarNotasSecretas } from './operaciones'
 import { textoSuave } from './etiquetas'
 
-/** The nine sections of the sheet; `?pestana=<section>` opens one (the GM screen's reserve links to `cartel`) */
-type Seccion = 'sucedido' | 'registro' | 'cartel' | 'metas' | 'calendario' | 'trabajadores' | 'contactos' | 'refugio' | 'almacen'
+/** The ten sections of the sheet; `?pestana=<section>` opens one (the GM screen's reserve links to `cartel`) */
+type Seccion = 'sucedido' | 'registro' | 'cartel' | 'metas' | 'calendario' | 'trabajadores' | 'contactos' | 'refugio' | 'almacen' | 'mapa'
 
 /** The tabs of the strip: the sections grouped by their use at the table, chosen inside a tab with a `Segmented` */
-type Grupo = 'historia' | 'misiones' | 'gente' | 'refugio'
+type Grupo = 'historia' | 'misiones' | 'gente' | 'refugio' | 'mapa'
 
 const NOMBRE_SECCION: Record<Seccion, string> = {
   // The story so far, session by session (docs/banda/propuesta-lo-sucedido.md)
@@ -48,11 +49,14 @@ const NOMBRE_SECCION: Record<Seccion, string> = {
   refugio: 'Refugio',
   // Only in a world with a black market (CatalogoBanda.mercadoNegro)
   almacen: 'Almacén',
+  // The city map and the places the director has revealed (docs/banda/propuesta-mapa.md)
+  mapa: 'Mapa',
 }
 
-// Where the crew lives and what it keeps, what comes next, who it counts on, and what happened. Each tab opens on its first section.
+// Where the crew lives and what it keeps, the city it knows, what comes next, who it counts on, and what happened. Each tab opens on its first section.
 const GRUPOS: { id: Grupo; label: string; icon: typeof Users; secciones: Seccion[] }[] = [
   { id: 'refugio', label: 'Refugio', icon: Warehouse, secciones: ['refugio', 'almacen'] },
+  { id: 'mapa', label: 'Mapa', icon: MapaIcon, secciones: ['mapa'] },
   { id: 'misiones', label: 'Misiones', icon: ClipboardList, secciones: ['cartel', 'metas', 'calendario'] },
   { id: 'gente', label: 'Gente', icon: Users, secciones: ['trabajadores', 'contactos'] },
   { id: 'historia', label: 'Historia', icon: BookOpenText, secciones: ['sucedido', 'registro'] },
@@ -95,7 +99,7 @@ export function BandaPage() {
   const wide = useSyncExternalStore(subscribeWide, getWide, getWideServer)
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [pista, setPista] = useState<Pista | null>(null)
-  // Four tabs fit in a 375 px phone; should a narrower screen cut one, the strip scrolls, fades the edge that hides tabs and keeps
+  // Five tabs fit in a 375 px phone at the small size; should a narrower screen cut one, the strip scrolls, fades the edge that hides tabs and keeps
   // the selected one in view
   const tabsRef = useRef<HTMLDivElement>(null)
   const conPestanas = b.carga === 'lista' && b.existe
@@ -241,6 +245,7 @@ export function BandaPage() {
               style={{ marginBottom: 14 }}
             />
           )}
+          {seccion === 'mapa' && <PanelMapa banda={banda} secretos={b.esDirector ? secretos : null} editable={b.editable} aplicar={b.aplicar} />}
           {seccion === 'sucedido' && <PanelHistoria banda={banda} editable={b.editable} aplicar={b.aplicar} />}
           {seccion === 'refugio' && (
             <PanelRefugio

@@ -10,8 +10,8 @@ import { MENTION_STYLE } from '../lib/menciones'
 
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
 
-/** Inline [[mention]] inside the chronicle text */
-function MentionChip({ type, display }: { type: DiaryMentionType; display: string }) {
+/** Inline [[mention]] inside the chronicle text (also «who was there» in a place of «Lo sucedido») */
+export function MentionChip({ type, display }: { type: DiaryMentionType; display: string }) {
   const s = MENTION_STYLE[type]
   const Icon = s.icon
   return (

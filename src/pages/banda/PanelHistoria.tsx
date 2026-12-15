@@ -1,14 +1,15 @@
 /**
- * «Lo sucedido»: the story so far, a ship's log told session by session, for everyone who sees the crew. The director uploads one
+ * «Lo sucedido»: the story so far, a ship's log told session by session and folded by place (who was there and a summary; the
+ * whole text when opened), for everyone who sees the crew. The director uploads one
  * Markdown file per session (never edited here) and can take a session out. Spec: docs/banda/propuesta-lo-sucedido.md.
  */
 import { useState, type CSSProperties } from 'react'
-import { BookOpenText, FileUp, Trash2, Upload } from 'lucide-react'
+import { BookOpenText, FileUp, MapPin, Trash2, Upload } from 'lucide-react'
 import { Button, ConfirmDialog, Disclosure, EmptyState, ErrorMessage, Field, IconButton, Sheet, Textarea } from '../../components/ui'
-import { SessionMedallion, TextoCronica } from '../../components/TextoCronica'
-import { c, eyebrow, font, fs, radius, tone } from '../../theme'
+import { MentionChip, SessionMedallion, TextoCronica } from '../../components/TextoCronica'
+import { c, eyebrow, font, fs, radius } from '../../theme'
 import type { BandaEstado, SesionHistoria } from './estado'
-import { leerSesion, partirSesion, quitarSesionHistoria, subirSesionHistoria, type SesionLeida } from './historia'
+import { leerSesion, partirSesion, quitarSesionHistoria, subirSesionHistoria, type LugarHistoria, type SesionLeida } from './historia'
 import type { OpBanda } from './operaciones'
 import { textoSuave, useEjecutar } from './etiquetas'
 
@@ -52,7 +53,7 @@ export function PanelHistoria({ banda, editable, aplicar }: {
           icon={<BookOpenText size={28} aria-hidden />}
           title="Aún no hay nada contado"
           description={editable
-            ? 'Sube el .md de una sesión: cada «## » es un lugar, y todo se lee seguido, como un diario de a bordo.'
+            ? 'Sube el .md de una sesión: cada «## » es un lugar, con su resumen en «> » y los personajes que estuvieron.'
             : 'El director contará aquí lo sucedido, sesión a sesión.'}
         />
       ) : (
@@ -80,7 +81,7 @@ function SesionCard({ sesion, abierta, editable, onQuitar }: {
   editable: boolean
   onQuitar: () => void
 }) {
-  const { entrada, escenas, pendiente } = partirSesion(sesion.md)
+  const { entrada, lugares } = partirSesion(sesion.md)
   return (
     <Disclosure
       defaultOpen={abierta}
@@ -92,19 +93,9 @@ function SesionCard({ sesion, abierta, editable, onQuitar }: {
       <div style={stack(16)}>
         {entrada && <div style={{ ...lectura, fontStyle: 'italic', color: c.muted }}><TextoCronica texto={entrada} /></div>}
 
-        {escenas.map((e, k) => (
-          <section key={k} aria-labelledby={`${sesion.id}-${k}-t`} style={stack(6)}>
-            <h4 id={`${sesion.id}-${k}-t`} style={{ ...eyebrow, margin: 0, color: c.gold }}>{e.titulo}</h4>
-            <div style={lectura}><TextoCronica texto={e.texto} /></div>
-          </section>
-        ))}
-
-        {pendiente && (
-          <section aria-label="Quedó pendiente" style={{ ...stack(8), padding: '12px 14px', borderRadius: radius.md, background: tone.topacio.bg, border: `1px solid ${tone.topacio.border}` }}>
-            <span style={{ ...eyebrow, color: tone.topacio.fg }}>Quedó pendiente</span>
-            <div style={{ ...lectura, fontSize: fs.md }}><TextoCronica texto={pendiente} /></div>
-          </section>
-        )}
+        <div style={stack(8)}>
+          {lugares.map((l, k) => <LugarCard key={k} lugar={l} />)}
+        </div>
 
         {editable && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: `1px solid ${c.border}`, paddingTop: 10 }}>
@@ -113,6 +104,32 @@ function SesionCard({ sesion, abierta, editable, onQuitar }: {
           </div>
         )}
       </div>
+    </Disclosure>
+  )
+}
+
+/** One place, folded: where and when, who was there and its summary; the whole text when opened */
+function LugarCard({ lugar }: { lugar: LugarHistoria }) {
+  const sinNada = !lugar.resumen && lugar.personajes.length === 0
+  return (
+    <Disclosure
+      headingLevel={4}
+      accent={c.goldOrnament}
+      style={{ background: c.s2 }}
+      icon={<MapPin size={18} aria-hidden />}
+      title={<>{lugar.momento && <span style={{ ...eyebrow, display: 'block', color: c.gold, marginBottom: 2 }}>{lugar.momento}</span>}{lugar.lugar}</>}
+      summary={sinNada ? undefined : (
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
+          {lugar.personajes.length > 0 && (
+            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: fs.md }}>
+              {lugar.personajes.map((p) => <MentionChip key={p} type="pj" display={p} />)}
+            </span>
+          )}
+          {lugar.resumen && <span style={{ fontFamily: font.display, fontSize: fs.md, lineHeight: 1.5, color: c.text }}>{lugar.resumen}</span>}
+        </span>
+      )}
+    >
+      <div style={lectura}><TextoCronica texto={lugar.texto} /></div>
     </Disclosure>
   )
 }
@@ -174,12 +191,18 @@ function SubirSesionSheet({ onClose, historia, aplicar }: {
             <span style={{ ...eyebrow, color: c.gold }}>Sesión {leida.numero}{leida.fecha ? ` · ${leida.fecha}` : ''}</span>
             <strong style={{ fontFamily: font.display, fontSize: fs.lg }}>{leida.titulo}</strong>
             <ol style={{ margin: 0, paddingLeft: 20, fontSize: fs.sm, lineHeight: 1.5 }}>
-              {partida.escenas.map((e, k) => <li key={k}>{e.titulo}</li>)}
+              {partida.lugares.map((l, k) => (
+                <li key={k}>
+                  {l.lugar}{l.momento && ` · ${l.momento}`}
+                  {(l.personajes.length > 0 || !l.resumen) && (
+                    <span style={{ ...textoSuave, fontSize: fs.xs }}>
+                      {' — '}{[l.personajes.join(', '), l.resumen ? '' : 'sin resumen'].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </li>
+              ))}
             </ol>
-            <span style={{ ...textoSuave, fontSize: fs.xs }}>
-              {partida.pendiente ? 'Con «Quedó pendiente».' : 'Sin «Quedó pendiente».'}
-              {previa && ` Ya hay una sesión ${previa.numero} («${previa.titulo}»): se sustituye.`}
-            </span>
+            {previa && <span style={{ ...textoSuave, fontSize: fs.xs }}>Ya hay una sesión {previa.numero} («{previa.titulo}»): se sustituye.</span>}
           </div>
         )}
       </div>

@@ -38,6 +38,8 @@ FUENTES = {
     'callejon': os.environ.get('MAPKIT_CALLEJON', str(RAIZ / 'public/maps/legado/callejon-canal.webp')),
     # PDF oficial «Mistborn Legacy GM Maps and Art» (sus mapas vienen a baja resolución: ~20 px por casilla)
     'pdf_legado': os.environ.get('MAPKIT_PDF_LEGADO', 'C:/Users/xavie/Downloads/MB003_Mistborn_Legacy_GM_maps_and_art.pdf'),
+    # PDF oficial «Nacidos de la bruma: Guía del mundo» (página del libro = página del PDF − 6)
+    'pdf_guia': os.environ.get('MAPKIT_PDF_GUIA', 'C:/Users/xavie/Documents/Personal/Cosmere/SPA_Mistborn_World_Guide.pdf'),
 }
 _cache = {}
 
@@ -46,11 +48,14 @@ def _fuente(clave):
     if clave not in _cache:
         if clave == 'callejon':
             _cache[clave] = Image.open(FUENTES['callejon']).convert('RGB')
-        elif clave.startswith('pdf_legado:'):          # 'pdf_legado:21' = la imagen incrustada mayor de la página 21
+        elif clave.split(':')[0] in ('pdf_legado', 'pdf_guia'):
+            # 'pdf_legado:21' = la imagen incrustada mayor de la página 21; 'pdf_guia:54:2' = la segunda mayor de la página 54
             import pymupdf
-            doc = pymupdf.open(FUENTES['pdf_legado'])
-            pg = doc[int(clave.split(':')[1]) - 1]
-            xref = max(pg.get_images(), key=lambda i: i[2] * i[3])[0]
+            partes = clave.split(':')
+            doc = pymupdf.open(FUENTES[partes[0]])
+            pg = doc[int(partes[1]) - 1]
+            orden = sorted(pg.get_images(), key=lambda i: -i[2] * i[3])
+            xref = orden[int(partes[2]) - 1 if len(partes) > 2 else 0][0]
             pm = pymupdf.Pixmap(doc, xref)
             if pm.n - pm.alpha > 3:
                 pm = pymupdf.Pixmap(pymupdf.csRGB, pm)
@@ -79,6 +84,11 @@ TEXTURAS = {
     'agua': ('callejon', (100, 735, 640, 1000), None, 'Agua oscura de canal con bruma (540 × 265), con cuadrícula.'),
     'roca_cueva': ('pdf_legado:21', (540, 290, 670, 510), lambda t: t.resize((t.size[0] * 3, t.size[1] * 3), Image.LANCZOS),
                    'Roca oscura de cueva (baja resolución, ampliada ×3). Fondos de túnel o de sótano excavado.'),
+    'urteau_oficial': ('pdf_guia:54:2', (0, 0, 1901, 1204), None,
+                       'Plano oficial de Urteau de Isaac Stewart (Guía del mundo L.48), entero con su marco (1901 × 1204). Base de un '
+                       'plano de ciudad: se pega con `pegar` y encima van agua, cartela y puntos.'),
+    'pergamino': ('pdf_guia:54:2', (1245, 955, 1310, 992), None,
+                  'Pergamino liso del plano oficial de Urteau (65 × 37). Fondo de la cartela y remiendos de un plano de ciudad.'),
 }
 
 
@@ -318,14 +328,17 @@ class Mapa:
     Orden de capas, lo decide el kit: texturas y piezas de terreno (según se llaman) → sombra de los objetos → objetos a tinta →
     puentes → ceniza → hora del día → faroles → bruma → rótulos, puntos y leyenda → fichas (solo en la variante de posiciones)."""
 
-    def __init__(self, ancho, alto, titulo, subtitulo=None, semilla=1, fondo=(30, 26, 24)):
+    def __init__(self, ancho, alto, titulo, subtitulo=None, semilla=1, fondo=(30, 26, 24), escala='1 casilla = 1,5 m'):
+        """`escala`: el texto de escala que va bajo el título (None para no poner ninguno, p. ej. en un plano de ciudad que
+        lleva su barra de escala en una cartela)."""
         random.seed(semilla)
-        self.W, self.H, self.titulo, self.subtitulo = ancho, alto, titulo, subtitulo
+        self.W, self.H, self.titulo, self.subtitulo, self.escala = ancho, alto, titulo, subtitulo, escala
         self.img = Image.new('RGB', (ancho, alto), fondo)
         self._tinta = Image.new('RGBA', (ancho * Z, alto * Z), (0, 0, 0, 0))
         self.pluma = Pluma(self._tinta)            # para dibujar a mano lo que el kit no trae
         self._sombra = Image.new('L', (ancho, alto), 0)
         self._encima, self._faroles, self._rotulos, self._puntos, self._fichas, self._limpios = [], [], [], [], [], []
+        self._coords = []
         self._amb = dict(hora='dia', ceniza=0.0, ceniza_contra=(), bruma=(), bruma_bordes=False)
 
     # ------------------------------------------------------------ terreno (se pinta al llamarlo)
@@ -361,6 +374,90 @@ class Mapa:
 
     def color(self, caja, rgb):
         self.img.paste(rgb, tuple(int(v) for v in caja))
+
+    # ------------------------------------------------------------ plano de ciudad (sobre un plano oficial pegado con `pegar`)
+    def tapar(self, caja, desde, difumina=3, solo_rojo=False):
+        """Tapa la caja (x0, y0, x1, y1) con un trozo del propio mapa del mismo tamaño que empieza en `desde` (x, y), con el borde
+        difuminado. Sirve para borrar un número o un rótulo del arte oficial copiando el terreno de al lado. Con `solo_rojo`, solo
+        repone los píxeles rojos de la caja (los números en círculo rojo de un plano oficial) y deja intacto lo demás."""
+        x0, y0, x1, y1 = [int(v) for v in caja]
+        w, h = x1 - x0, y1 - y0
+        trozo = self.img.crop((int(desde[0]), int(desde[1]), int(desde[0]) + w, int(desde[1]) + h))
+        if solo_rojo:
+            r, g, b = self.img.crop((x0, y0, x1, y1)).split()
+            rojo = ImageChops.multiply(Image.eval(ImageChops.subtract(r, g), lambda v: 255 if v > 38 else 0),
+                                       Image.eval(ImageChops.subtract(r, b), lambda v: 255 if v > 38 else 0))
+            mascara = rojo.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1))
+        else:
+            mascara = Image.new('L', (w, h), 0)
+            ImageDraw.Draw(mascara).rectangle((difumina, difumina, w - 1 - difumina, h - 1 - difumina), fill=255)
+            mascara = mascara.filter(ImageFilter.GaussianBlur(difumina)) if difumina else mascara
+        self.img.paste(trozo, (x0, y0), mascara)
+
+    def inundar(self, linea, ancho, olas=True):
+        """Pone agua en un canal SECO de un plano oficial (los surcos de Urteau van en azul pálido): a lo largo de la polilínea
+        `linea`, en una franja de `ancho` px, solo en los píxeles de ese azul pálido (no toca manzanas ni pergamino). El agua es
+        el mismo papel teñido de azul hondo, con olas a tinta si `olas`."""
+        mascara = Image.new('L', (self.W, self.H), 0)
+        ImageDraw.Draw(mascara).line([tuple(p) for p in linea], fill=255, width=int(ancho), joint='curve')
+        for x, y in (linea[0], linea[-1]):
+            ImageDraw.Draw(mascara).ellipse((x - ancho / 2, y - ancho / 2, x + ancho / 2, y + ancho / 2), fill=255)
+        r, g, b = self.img.split()
+        # azul pálido de los surcos: el azul no queda por debajo del rojo (el pergamino sí) y es claro
+        palido = ImageChops.multiply(
+            Image.eval(ImageChops.subtract(b, r, offset=24), lambda v: 255 if v >= 20 else 0),
+            Image.eval(r, lambda v: 255 if v > 120 else 0))
+        mascara = ImageChops.multiply(mascara, palido).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1))
+        agua = Image.merge('RGB', (r.point(lambda v: int(v * 0.42)), g.point(lambda v: int(v * 0.62)), b.point(lambda v: int(v * 0.80))))
+        self.img.paste(agua, (0, 0), mascara)
+        if olas:
+            p = self.pluma
+            p.en(0, 0)
+            for (ax, ay), (bx, by) in zip(linea, linea[1:]):
+                largo = math.hypot(bx - ax, by - ay)
+                for k in range(int(largo // 34)):
+                    t = (k + 0.5) * 34 / largo
+                    cx, cy = ax + (bx - ax) * t, ay + (by - ay) * t
+                    ux, uy = (bx - ax) / largo, (by - ay) / largo
+                    lado = (-uy, ux) if k % 2 else (uy, -ux)
+                    cx, cy = cx + lado[0] * ancho * 0.12, cy + lado[1] * ancho * 0.12
+                    ola = [(cx + ux * d + lado[0] * 1.6 * math.sin(d / 2.2), cy + uy * d + lado[1] * 1.6 * math.sin(d / 2.2))
+                           for d in range(-6, 7, 2)]
+                    p.linea(ola, (32, 52, 70), 1.3, tiembla=False)
+
+    def cartela(self, caja, titulo=None, lineas=(), km=None, norte=True):
+        """Cartela de pergamino con doble filete a tinta, pintada en el arte (sale también en la versión de mesa). Lleva un título,
+        unas líneas de texto, una barra de escala de `km` = (px por km, texto) y una flecha de norte. Sirve para tapar la leyenda
+        de un plano oficial y dar la escala y la orientación."""
+        x0, y0, x1, y1 = [int(v) for v in caja]
+        self.textura('pergamino', (x0, y0, x1, y1))
+        d = ImageDraw.Draw(self.img)
+        for m, w in ((4, 3), (11, 1)):
+            d.rectangle((x0 + m, y0 + m, x1 - m, y1 - m), outline=TINTA, width=w)
+        tinta = (58, 36, 24)
+        y = y0 + 20
+        if titulo:
+            f = fuente_letra(30)
+            d.text(((x0 + x1) / 2 - d.textlength(titulo, font=f) / 2, y), titulo, font=f, fill=(120, 34, 24))
+            y += 42
+        f = fuente_letra(20)
+        for t in lineas:
+            d.text((x0 + 22, y), t, font=f, fill=tinta)
+            y += 26
+        if km:
+            pk, texto = km
+            bx, by = x0 + 24, y1 - 40
+            for i in range(4):          # barra en cuartos, alternando lleno y vacío
+                d.rectangle((bx + i * pk / 4, by, bx + (i + 1) * pk / 4, by + 9), fill=TINTA if i % 2 == 0 else (236, 226, 204),
+                            outline=TINTA, width=1)
+            f = fuente_letra(19)
+            for v, t in ((0, '0'), (pk / 2, '½'), (pk, texto)):
+                d.text((bx + v - (0 if v == 0 else d.textlength(t, font=f) / 2), by + 13), t, font=f, fill=tinta)
+        if norte:
+            nx, ny = x1 - 40, y1 - 50
+            d.polygon([(nx, ny - 28), (nx - 9, ny + 6), (nx, ny), (nx + 9, ny + 6)], fill=TINTA)
+            f = fuente_letra(22)
+            d.text((nx - d.textlength('N', font=f) / 2, ny + 8), 'N', font=f, fill=tinta)
 
     def muro(self, caja):
         """Muro de piedra visto desde arriba (un bordillo): caja estrecha, vertical u horizontal."""
@@ -672,10 +769,12 @@ class Mapa:
         """Recorrido en bucle a trazos (una patrulla, un paseo)."""
         self._rotulos.append(lambda L: L.bucle(cx, cy, rx, ry))
 
-    def punto(self, x, y, leyenda, n=None, r=27):
-        """Punto numerado en el mapa, con su línea en la leyenda. Devuelve el número."""
+    def punto(self, x, y, leyenda, n=None, r=27, clave=None):
+        """Punto numerado en el mapa, con su línea en la leyenda. Devuelve el número. `clave`: un identificador estable del sitio,
+        que sale en el JSON de puntos (`guardar(puntos=…)`) para que la app pueda situarlo sobre la versión de mesa."""
         n = n or (max([q[0] for q in self._puntos], default=0) + 1)
         self._puntos.append((n, leyenda))
+        self._coords.append(dict(n=n, clave=clave, leyenda=leyenda, x=round(x / self.W, 4), y=round(y / self.H, 4)))
         self._rotulos.append(lambda L: L.insignia(x, y, n, r))
         return n
 
@@ -780,7 +879,7 @@ class Mapa:
         d.line([(0, H), (W, H)], fill=COLORES['oro'], width=4)
         L.versalitas(self.titulo, W // 2, H + 18, 46, 35)
         f = fuente_letra(30)
-        sub = ' · '.join([s for s in (self.subtitulo, '1 casilla = 1,5 m') if s])
+        sub = ' · '.join([s for s in (self.subtitulo, self.escala) if s])
         L.put(W // 2 - d.textlength(sub, font=f) / 2, H + 72, sub, f, (230, 214, 190))
         f = fuente_letra(31)
         for k, (n, t) in enumerate(items):
@@ -823,11 +922,23 @@ class Mapa:
                     ld.text((px, (ty + dy) * K), texto, font=f, fill=col)
         return Image.alpha_composite(base.convert('RGBA'), capa.resize((W, H), Image.LANCZOS)).convert('RGB')
 
-    def guardar(self, ruta=None, posiciones=None, mesa=None, calidad=88):
+    def guardar(self, ruta=None, posiciones=None, mesa=None, calidad=88, puntos=None):
         """Escribe el mapa (.webp). Con `posiciones`, escribe además la variante con las fichas; con `mesa`, la variante para
         los jugadores: el mismo arte sin rótulos, flechas, puntos, leyenda ni fichas. Llamar una sola vez. Sin `ruta` solo escribe
-        las variantes: sirve para un segundo `Mapa` igual pero sin lo que los jugadores no deben ver, del que solo se quiere la mesa."""
+        las variantes: sirve para un segundo `Mapa` igual pero sin lo que los jugadores no deben ver, del que solo se quiere la mesa.
+        Con `puntos`, escribe un JSON con cada punto (número, clave, leyenda y x, y en fracción del arte, sin la leyenda de abajo),
+        para situarlos sobre la versión de mesa; si la mesa va a `public/`, el JSON lleva también su ruta en la app (`imagen`) y el título
+        del mapa, y así «Importar lugares» de La banda pone el plano y los lugares de una vez."""
         base = self._componer()
+        if puntos:
+            import json
+            with open(puntos, 'w', encoding='utf-8') as fh:
+                datos = dict(titulo=self.titulo, ancho=self.W, alto=self.H)
+                ruta_mesa = str(mesa or '').replace(chr(92), '/')
+                if '/public/' in ruta_mesa:
+                    datos['imagen'] = '/' + ruta_mesa.split('/public/', 1)[1]
+                json.dump(dict(datos, puntos=self._coords), fh, ensure_ascii=False, indent=1)
+            print('puntos', len(self._coords), puntos)
         if ruta:
             base.save(ruta, quality=calidad, method=6)
             print('mapa', base.size, ruta)

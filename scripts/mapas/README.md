@@ -6,7 +6,8 @@ recortado al vuelo** (tejados, empedrado, sillares, tablas…) y encima van **ob
 
 - `mapkit.py`: la librería. `catalogo.py`: genera `catalogo.webp`, la hoja de muestras con todas las texturas y objetos.
 - `ejemplos/mercado_surcos.py`: un mapa completo y real (el mercado de los surcos de Urteau). Cópialo como punto de partida.
-- `legado/`: los mapas de la campaña Legado hechos con el kit (`foso_brannoc.py`: un interior, de noche, con gradas y multitud).
+- `legado/`: los mapas de la campaña Legado hechos con el kit (`foso_brannoc.py`: un interior, de noche, con gradas y multitud;
+  `urteau.py`: un plano de ciudad sobre el plano oficial de la Guía del mundo).
 
 ## Reglas
 
@@ -82,14 +83,34 @@ que da igual en qué orden llames a objetos, faroles y rótulos.
 | `tablas` | Madera: mostradores (`puesto` la usa), tarimas y pasarelas con `madera(poligono)`. |
 | `agua` | Agua oscura de canal con bruma. |
 | `roca_cueva` | Roca de cueva. Sale del PDF oficial, que viene a baja resolución: vale de fondo, no de primer plano. |
+| `urteau_oficial` | El plano oficial de Urteau de Isaac Stewart (Guía del mundo L.48), entero con su marco, 1901 × 1204. Se pega con `pegar(…, tam=…)`. |
+| `pergamino` | Pergamino liso de ese plano. Lo usa `cartela`. |
 
 Las zonas con textura sin cuadrícula (`sillares`, `tablas`, `roca_cueva`) pueden llevarla con `cuadricula(caja)`.
 
 **Añadir una textura**: una línea en `TEXTURAS` de `mapkit.py` con la fuente, la caja del recorte y una descripción. Las fuentes
-están en `FUENTES` (el mapa del callejón y el PDF «Mistborn Legacy GM Maps and Art» de Descargas; se pueden cambiar con las
-variables `MAPKIT_CALLEJON` y `MAPKIT_PDF_LEGADO`). Una fuente nueva (otro PDF, otro mapa limpio) es una entrada más en `FUENTES` y
+están en `FUENTES` (el mapa del callejón, el PDF «Mistborn Legacy GM Maps and Art» de Descargas y la «Guía del mundo» de
+`Documents/Personal/Cosmere`; se pueden cambiar con las variables `MAPKIT_CALLEJON`, `MAPKIT_PDF_LEGADO` y `MAPKIT_PDF_GUIA`).
+En un PDF, `'pdf_guia:54'` es la imagen incrustada mayor de la página 54 y `'pdf_guia:54:2'`, la segunda mayor. Una fuente nueva (otro PDF, otro mapa limpio) es una entrada más en `FUENTES` y
 su rama en `_fuente`. Elige recortes sin rótulos y, si traen cuadrícula, que empiecen y acaben en una línea de ella. Después
 regenera el catálogo y míralo.
+
+## Planos de ciudad
+
+Un plano de ciudad no va a 88 px por casilla: se pega entero un plano oficial y encima se marca lo de la campaña. El ejemplo es
+`legado/urteau.py`.
+
+- `Mapa(…, escala=None)` o un texto propio: quita «1 casilla = 1,5 m» de debajo del título.
+- `pegar('urteau_oficial', (0, 0), tam=(W, H))`: el plano oficial como fondo. Mide todo en sus píxeles y pásalo al mapa con un
+  factor (`P(x, y)` en el ejemplo).
+- `tapar(caja, desde, solo_rojo=True)`: borra los números en círculo rojo del plano oficial reponiendo solo sus píxeles rojos con el
+  terreno de `desde` (sin `solo_rojo`, copia la caja entera con el borde difuminado).
+- `inundar(linea, ancho)`: pone agua en un surco seco (el azul pálido del plano) a lo largo de una polilínea, sin tocar manzanas ni
+  pergamino, con olas a tinta.
+- `cartela(caja, titulo, lineas, km=(px_por_km, '≈ 1 km'), norte=True)`: cartela de pergamino con doble filete, barra de escala y
+  flecha de norte. Se pinta en el arte, así que sale también en la versión de mesa. Sirve para tapar la leyenda del libro.
+- `punto(…, clave='astillero')` y `guardar(…, puntos='x.json')`: un JSON con cada punto (número, clave, leyenda y x, y en fracción del
+  arte, sin la leyenda de abajo), para situarlos sobre la versión de mesa en la app.
 
 ## Objetos nuevos
 

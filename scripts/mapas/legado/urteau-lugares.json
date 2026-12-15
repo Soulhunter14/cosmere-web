@@ -1,0 +1,148 @@
+{
+ "titulo": "Urteau",
+ "ancho": 1400,
+ "alto": 887,
+ "imagen": "/maps/legado/urteau-mesa.webp",
+ "puntos": [
+  {
+   "n": 1,
+   "clave": "barcaza",
+   "leyenda": "La barcaza de la banda",
+   "x": 0.6339,
+   "y": 0.7282
+  },
+  {
+   "n": 2,
+   "clave": "mercado",
+   "leyenda": "Mercado de los Surcos",
+   "x": 0.6444,
+   "y": 0.5961
+  },
+  {
+   "n": 3,
+   "clave": "tenerias",
+   "leyenda": "Callejón de las tenerías",
+   "x": 0.6102,
+   "y": 0.6709
+  },
+  {
+   "n": 4,
+   "clave": "almacen-quemado",
+   "leyenda": "Solar del almacén quemado",
+   "x": 0.5655,
+   "y": 0.6991
+  },
+  {
+   "n": 5,
+   "clave": "puerto",
+   "leyenda": "Puerto del canal y su taberna",
+   "x": 0.5129,
+   "y": 0.768
+  },
+  {
+   "n": 6,
+   "clave": "aserradero",
+   "leyenda": "Aserradero de Marl",
+   "x": 0.5513,
+   "y": 0.7514
+  },
+  {
+   "n": 7,
+   "clave": "cementerio",
+   "leyenda": "Cementerio de barcazas",
+   "x": 0.5971,
+   "y": 0.7597
+  },
+  {
+   "n": 8,
+   "clave": "tres-hogares",
+   "leyenda": "Casa de los tres hogares",
+   "x": 0.6654,
+   "y": 0.714
+  },
+  {
+   "n": 9,
+   "clave": "darsena",
+   "leyenda": "Dársena de la compuerta",
+   "x": 0.6954,
+   "y": 0.6916
+  },
+  {
+   "n": 10,
+   "clave": "astillero",
+   "leyenda": "Astillero de Hesta",
+   "x": 0.7338,
+   "y": 0.6709
+  },
+  {
+   "n": 11,
+   "clave": "ahorcado",
+   "leyenda": "El Ahorcado y su foso",
+   "x": 0.4156,
+   "y": 0.719
+  },
+  {
+   "n": 12,
+   "clave": "sastres",
+   "leyenda": "Calle de los sastres: Velstane",
+   "x": 0.5602,
+   "y": 0.3487
+  },
+  {
+   "n": 13,
+   "clave": "registro",
+   "leyenda": "Registro de Canales",
+   "x": 0.6155,
+   "y": 0.4857
+  },
+  {
+   "n": 14,
+   "clave": "acueducto",
+   "leyenda": "Acueducto de Lord Fedre",
+   "x": 0.6954,
+   "y": 0.2341
+  },
+  {
+   "n": 15,
+   "clave": "calles-blancas",
+   "leyenda": "Las Calles Blancas",
+   "x": 0.5155,
+   "y": 0.3695
+  },
+  {
+   "n": 16,
+   "clave": "inquisicion",
+   "leyenda": "Cantón de la Inquisición",
+   "x": 0.6391,
+   "y": 0.4276
+  },
+  {
+   "n": 17,
+   "clave": "intercambio",
+   "leyenda": "Edificio de Intercambio",
+   "x": 0.6812,
+   "y": 0.44
+  },
+  {
+   "n": 18,
+   "clave": "plaza-vieja",
+   "leyenda": "Plaza de la Vieja Ciudad",
+   "x": 0.5497,
+   "y": 0.4583
+  },
+  {
+   "n": 19,
+   "clave": "ortodoxia",
+   "leyenda": "Cantón de la Ortodoxia",
+   "x": 0.606,
+   "y": 0.5397
+  },
+  {
+   "n": 20,
+   "clave": "puesto-control",
+   "leyenda": "Al sur: puesto de control y Luthadel",
+   "x": 0.4813,
+   "y": 0.8178
+  }
+ ]
+}

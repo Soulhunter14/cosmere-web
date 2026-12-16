@@ -339,6 +339,7 @@ class Mapa:
         self._sombra = Image.new('L', (ancho, alto), 0)
         self._encima, self._faroles, self._rotulos, self._puntos, self._fichas, self._limpios = [], [], [], [], [], []
         self._coords = []
+        self._cartelas = []   # cajas de las cartelas: el óvalo de la mesa (guardar(oval=…)) no las corta
         self._amb = dict(hora='dia', ceniza=0.0, ceniza_contra=(), bruma=(), bruma_bordes=False)
 
     # ------------------------------------------------------------ terreno (se pinta al llamarlo)
@@ -430,6 +431,7 @@ class Mapa:
         unas líneas de texto, una barra de escala de `km` = (px por km, texto) y una flecha de norte. Sirve para tapar la leyenda
         de un plano oficial y dar la escala y la orientación."""
         x0, y0, x1, y1 = [int(v) for v in caja]
+        self._cartelas.append((x0, y0, x1, y1))
         self.textura('pergamino', (x0, y0, x1, y1))
         d = ImageDraw.Draw(self.img)
         for m, w in ((4, 3), (11, 1)):
@@ -922,29 +924,63 @@ class Mapa:
                     ld.text((px, (ty + dy) * K), texto, font=f, fill=col)
         return Image.alpha_composite(base.convert('RGBA'), capa.resize((W, H), Image.LANCZOS)).convert('RGB')
 
-    def guardar(self, ruta=None, posiciones=None, mesa=None, calidad=88, puntos=None):
+    def _mesa(self, recorte=None, oval=None):
+        """La variante de mesa, recortada a `recorte` (x0, y0, x1, y1). Con `oval` (cx, cy, a, b), lo que queda fuera de esa elipse
+        (el marco del plano oficial) se rellena de pergamino y la elipse se cierra con un doble filete a tinta; las cartelas se respetan."""
+        im = self._sin_rotulos
+        if oval:
+            cx, cy, a, b = oval
+            t = arte('pergamino')
+            fondo = Image.new('RGB', im.size)
+            tw, th = t.size
+            for j in range(im.size[1] // th + 1):
+                for i in range(im.size[0] // tw + 1):
+                    u = t.transpose(Image.FLIP_LEFT_RIGHT) if i % 2 else t
+                    fondo.paste(u.transpose(Image.FLIP_TOP_BOTTOM) if j % 2 else u, (i * tw, j * th))
+            # El pergamino de la cartela, repetido, deja un dibujo de rombos: difuminado queda el tono sin el dibujo
+            fondo = fondo.filter(ImageFilter.GaussianBlur(5))
+            mascara = Image.new('L', im.size, 0)
+            dm = ImageDraw.Draw(mascara)
+            dm.ellipse((cx - a, cy - b, cx + a, cy + b), fill=255)
+            for caja in self._cartelas:
+                dm.rectangle(caja, fill=255)
+            im = Image.composite(im, fondo, mascara.filter(ImageFilter.GaussianBlur(1.5)))
+            dr = ImageDraw.Draw(im)
+            dr.ellipse((cx - a, cy - b, cx + a, cy + b), outline=TINTA, width=4)
+            dr.ellipse((cx - a - 9, cy - b - 9, cx + a + 9, cy + b + 9), outline=TINTA, width=2)
+            for x0, y0, x1, y1 in self._cartelas:   # la cartela vuelve a quedar encima de los filetes
+                im.paste(self._sin_rotulos.crop((x0, y0, x1 + 1, y1 + 1)), (x0, y0))
+        return im.crop(tuple(int(v) for v in recorte)) if recorte else im
+
+    def guardar(self, ruta=None, posiciones=None, mesa=None, calidad=88, puntos=None, recorte=None, oval=None):
         """Escribe el mapa (.webp). Con `posiciones`, escribe además la variante con las fichas; con `mesa`, la variante para
         los jugadores: el mismo arte sin rótulos, flechas, puntos, leyenda ni fichas. Llamar una sola vez. Sin `ruta` solo escribe
         las variantes: sirve para un segundo `Mapa` igual pero sin lo que los jugadores no deben ver, del que solo se quiere la mesa.
         Con `puntos`, escribe un JSON con cada punto (número, clave, leyenda y x, y en fracción del arte, sin la leyenda de abajo),
         para situarlos sobre la versión de mesa; si la mesa va a `public/`, el JSON lleva también su ruta en la app (`imagen`) y el título
-        del mapa, y así «Importar lugares» de La banda pone el plano y los lugares de una vez."""
+        del mapa, y así «Importar lugares» de La banda pone el plano y los lugares de una vez. `recorte` y `oval` (ver `_mesa`) solo
+        afectan a la mesa: un plano de ciudad sin su marco deja más sitio a los lugares en un móvil; las x, y del JSON son entonces
+        fracciones del recorte."""
         base = self._componer()
         if puntos:
             import json
             with open(puntos, 'w', encoding='utf-8') as fh:
-                datos = dict(titulo=self.titulo, ancho=self.W, alto=self.H)
+                x0, y0, x1, y1 = recorte or (0, 0, self.W, self.H)
+                coords = [dict(c, x=round((c['x'] * self.W - x0) / (x1 - x0), 4), y=round((c['y'] * self.H - y0) / (y1 - y0), 4))
+                          for c in self._coords]
+                datos = dict(titulo=self.titulo, ancho=x1 - x0, alto=y1 - y0)
                 ruta_mesa = str(mesa or '').replace(chr(92), '/')
                 if '/public/' in ruta_mesa:
                     datos['imagen'] = '/' + ruta_mesa.split('/public/', 1)[1]
-                json.dump(dict(datos, puntos=self._coords), fh, ensure_ascii=False, indent=1)
+                json.dump(dict(datos, puntos=coords), fh, ensure_ascii=False, indent=1)
             print('puntos', len(self._coords), puntos)
         if ruta:
             base.save(ruta, quality=calidad, method=6)
             print('mapa', base.size, ruta)
         if mesa:
-            self._sin_rotulos.save(mesa, quality=calidad, method=6)
-            print('mesa', self._sin_rotulos.size, mesa)
+            v = self._mesa(recorte, oval)
+            v.save(mesa, quality=calidad, method=6)
+            print('mesa', v.size, mesa)
         if posiciones:
             v = self._con_fichas(base)
             v.save(posiciones, quality=calidad, method=6)

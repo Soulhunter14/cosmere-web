@@ -109,6 +109,9 @@ Un plano de ciudad no va a 88 px por casilla: se pega entero un plano oficial y 
   pergamino, con olas a tinta.
 - `cartela(caja, titulo, lineas, km=(px_por_km, '≈ 1 km'), norte=True)`: cartela de pergamino con doble filete, barra de escala y
   flecha de norte. Se pinta en el arte, así que sale también en la versión de mesa. Sirve para tapar la leyenda del libro.
+- `guardar(…, mesa=…, recorte=(x0, y0, x1, y1), oval=(cx, cy, a, b))`: la mesa sin el marco del plano oficial. Recorta y vuelve
+  pergamino lo que queda fuera de la elipse, que cierra con un doble filete; las cartelas se respetan. Solo cambia la mesa, y las x, y
+  del JSON pasan a ser fracciones del recorte.
 - `punto(…, clave='astillero')` y `guardar(…, puntos='x.json')`: un JSON con cada punto (número, clave, leyenda y x, y en fracción del
   arte, sin la leyenda de abajo), para situarlos sobre la versión de mesa en la app.
 

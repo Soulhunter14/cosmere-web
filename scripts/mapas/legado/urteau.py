@@ -101,5 +101,9 @@ def construir():
 
 if __name__ == '__main__':
     destino = RAIZ / 'public/maps/legado'
+    # La mesa va sin el marco del plano oficial (medallones, título y orla): en un móvil la ciudad gana un 25 % de ancho y los lugares
+    # se separan. OVAL es el borde interior de la orla del libro; lo de fuera se vuelve pergamino.
+    OVAL = (701, 443, 541, 324)
+    RECORTE = (OVAL[0] - OVAL[2] - 24, OVAL[1] - OVAL[3] - 24, OVAL[0] + OVAL[2] + 24, OVAL[1] + OVAL[3] + 24)
     construir().guardar(str(destino / 'urteau.webp'), mesa=str(destino / 'urteau-mesa.webp'),
-                        puntos=str(Path(__file__).with_name('urteau-lugares.json')))
+                        puntos=str(Path(__file__).with_name('urteau-lugares.json')), recorte=RECORTE, oval=OVAL)

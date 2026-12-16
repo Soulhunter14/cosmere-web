@@ -6,7 +6,8 @@ Luthadel. Hecho el 15 de diciembre de 2026.
 - **Script:** `scripts/mapas/legado/urteau.py` (mapkit). Se regenera con `python scripts/mapas/legado/urteau.py`.
 - **Imágenes** (llevan arte del libro: **nunca se commitean**):
   - `public/maps/legado/urteau.webp`: el del director, con puntos y leyenda.
-  - `public/maps/legado/urteau-mesa.webp`: el plano sin puntos ni rótulos de campaña, para los jugadores.
+  - `public/maps/legado/urteau-mesa.webp`: el plano sin puntos ni rótulos de campaña, para los jugadores. Desde el 16 dic 2026 va
+    recortado al óvalo de la ciudad, sin el marco del libro (1130 × 696), para que en un móvil los lugares no se solapen.
 - **Lugares:** `scripts/mapas/legado/urteau-lugares.json`, cada punto con su número, su clave y su posición (x, y en fracción del
   plano), para situarlo encima de la versión de mesa. No va a `public/`, porque lo que se sirve ahí lo puede descargar cualquiera.
 - **Base:** el plano oficial de Isaac Stewart, «Urteau, tras la caída del Ciudadano», Guía del mundo L.48 / PDF 54

@@ -2,8 +2,10 @@
  * «Mapa»: the city map of the crew (docs/banda/propuesta-mapa.md). Everyone who sees the crew reads the image and the places the director
  * has revealed, numbered in the order they were revealed. The director also sees the hidden ones (dimmed), adds, moves, edits, reveals
  * and hides them, and imports the places of a generated map. The hidden places live in his private part, which never reaches a player.
+ * Legible on a phone: at the overview zoom the places are small dots (the name of the tapped one beside it); from 1.5× they carry their
+ * number. A place chosen in a list is enlarged and centred, and two fingers zoom where they pinch.
  */
-import { useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from 'react'
 import { Crosshair, Eye, EyeOff, FileJson, Map as MapaIcon, MapPin, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
 import { Button, ConfirmDialog, EmptyState, ErrorMessage, IconButton, Segmented } from '../../components/ui'
 import { c, eyebrow, font, fs, radius, shadow } from '../../theme'
@@ -15,7 +17,18 @@ import { textoSuave, useEjecutar } from './etiquetas'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 
+/** Presets of the buttons; pinching goes anywhere between 1 and ZOOM_MAX */
 type Zoom = 1 | 2 | 3
+const ZOOM_MAX = 4
+/** From this zoom the places are numbered markers; below it, dots */
+const ZOOM_NUMEROS = 1.5
+const limitarZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(1, z))
+
+/**
+ * Where the view must land after a zoom: the point (fx, fy), fractions of the map, goes under (vx, vy), pixels of the visible frame
+ * (its centre when not given)
+ */
+interface Ancla { fx: number; fy: number; vx?: number; vy?: number }
 
 /** A place as the panel shows it: the revealed ones with their number at the table; the hidden ones only for the director */
 interface Pin {
@@ -41,7 +54,11 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
   aplicar: (op: OpBanda) => void
 }) {
   const mapa = banda.mapa
-  const [zoom, setZoom] = useState<Zoom>(1)
+  const [zoom, setZoom] = useState(1)
+  const [ancla, setAncla] = useState<Ancla | null>(null)
+  const marcoRef = useRef<HTMLDivElement>(null)
+  const interiorRef = useRef<HTMLDivElement>(null)
+  const pellizco = useRef<{ d0: number; z0: number; fx: number; fy: number } | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const [colocar, setColocar] = useState<Colocar | null>(null)
   const [hoja, setHoja] = useState<'plano' | 'importar' | null>(null)
@@ -49,8 +66,61 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
   const [quitar, setQuitar] = useState<LugarMapa | null>(null)
   const [sinImagen, setSinImagen] = useState<string | null>(null)
   const { error, ejecutar } = useEjecutar(aplicar)
-  const pinesRef = useRef(new Map<string, HTMLButtonElement>())
   const director = !!secretos
+
+  // After the map changed size, scroll it so the anchored point lands where it should
+  useLayoutEffect(() => {
+    const marco = marcoRef.current
+    const interior = interiorRef.current
+    if (!ancla || !marco || !interior) return
+    const vx = ancla.vx ?? marco.clientWidth / 2
+    const vy = ancla.vy ?? marco.clientHeight / 2
+    marco.scrollLeft = ancla.fx * interior.offsetWidth - vx
+    marco.scrollTop = ancla.fy * interior.offsetHeight - vy
+  }, [ancla, zoom])
+
+  /** The map point at the centre of the frame, or under (vx, vy) */
+  const puntoBajo = (vx?: number, vy?: number): Ancla | null => {
+    const marco = marcoRef.current
+    const interior = interiorRef.current
+    if (!marco || !interior || !interior.offsetWidth || !interior.offsetHeight) return null
+    const x = vx ?? marco.clientWidth / 2
+    const y = vy ?? marco.clientHeight / 2
+    return { fx: (marco.scrollLeft + x) / interior.offsetWidth, fy: (marco.scrollTop + y) / interior.offsetHeight, vx: x, vy: y }
+  }
+
+  /** The buttons: zoom keeping the centre of what is on screen */
+  const cambiarZoom = (z: number) => {
+    setAncla(puntoBajo())
+    setZoom(limitarZoom(z))
+  }
+
+  // Two fingers: zoom with the point between them fixed under the fingers (one finger scrolls the frame as usual)
+  const entreDedos = (e: TouchEvent<HTMLDivElement>) => {
+    const [a, b] = [e.touches[0], e.touches[1]]
+    const r = e.currentTarget.getBoundingClientRect()
+    return {
+      d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      x: (a.clientX + b.clientX) / 2 - r.left,
+      y: (a.clientY + b.clientY) / 2 - r.top,
+    }
+  }
+  const empezarPellizco = (e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 2) return
+    const m = entreDedos(e)
+    const p = puntoBajo(m.x, m.y)
+    if (p && m.d > 0) pellizco.current = { d0: m.d, z0: zoom, fx: p.fx, fy: p.fy }
+  }
+  const moverPellizco = (e: TouchEvent<HTMLDivElement>) => {
+    const p = pellizco.current
+    if (!p || e.touches.length !== 2) return
+    const m = entreDedos(e)
+    setZoom(limitarZoom(p.z0 * (m.d / p.d0)))
+    setAncla({ fx: p.fx, fy: p.fy, vx: m.x, vy: m.y })
+  }
+  const acabarPellizco = (e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) pellizco.current = null
+  }
 
   const conocidos = new Map(mapa.lugares.map((l, i) => [l.id, i + 1]))
   const pines: Pin[] = secretos
@@ -62,9 +132,14 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
   const ocultos = pines.filter((p) => p.numero === null).sort((a, b) => (a.privado?.n || 999) - (b.privado?.n || 999) || a.nombre.localeCompare(b.nombre))
   const elegido = pines.find((p) => p.id === sel) ?? null
 
+  /** A place chosen in a list: enlarged (2× when the map is at the overview), centred and marked, with the map in view */
   const seleccionar = (id: string) => {
+    const p = pines.find((x) => x.id === id)
+    if (!p) return
     setSel(id)
-    pinesRef.current.get(id)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
+    if (zoom < 2) setZoom(2)
+    setAncla({ fx: p.x, fy: p.y })
+    marcoRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
   const tocarMapa = (e: MouseEvent<HTMLDivElement>) => {
@@ -120,8 +195,8 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
           ariaLabel="Ampliación del mapa"
           size="sm"
           stretch={false}
-          value={zoom}
-          onChange={setZoom}
+          value={([1, 2, 3] as Zoom[]).reduce((a, b) => (Math.abs(b - zoom) < Math.abs(a - zoom) ? b : a))}
+          onChange={cambiarZoom}
           options={[{ value: 1, label: '1×' }, { value: 2, label: '2×' }, { value: 3, label: '3×' }]}
         />
         {editable && (
@@ -149,14 +224,21 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
       )}
       {error && <ErrorMessage message={error} />}
 
-      {/* The map: native scroll pans it when it is enlarged; the places keep their size at any zoom */}
+      {/* The map: native scroll pans it when it is enlarged, two fingers zoom it; the places keep their size at any zoom */}
       <div
+        ref={marcoRef}
+        onTouchStart={empezarPellizco}
+        onTouchMove={moverPellizco}
+        onTouchEnd={acabarPellizco}
+        onTouchCancel={acabarPellizco}
         style={{
+          touchAction: 'pan-x pan-y',
           overflow: 'auto', maxHeight: '72vh', borderRadius: radius.md, border: `1px solid ${colocar ? c.gold : c.border}`,
           background: c.s2, boxShadow: shadow[1], WebkitOverflowScrolling: 'touch',
         }}
       >
         <div
+          ref={interiorRef}
           onClick={tocarMapa}
           style={{ position: 'relative', width: `${zoom * 100}%`, cursor: colocar ? 'crosshair' : 'default', lineHeight: 0 }}
         >
@@ -176,11 +258,12 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
               key={p.id}
               pin={p}
               activo={p.id === sel}
+              numerado={zoom >= ZOOM_NUMEROS}
               inerte={!!colocar}
-              refBoton={(el) => { if (el) pinesRef.current.set(p.id, el); else pinesRef.current.delete(p.id) }}
               onClick={() => setSel((s) => (s === p.id ? null : p.id))}
             />
           ))}
+          {elegido && <EtiquetaPin pin={elegido} numerado={zoom >= ZOOM_NUMEROS} />}
         </div>
       </div>
 
@@ -238,19 +321,22 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
   )
 }
 
-const TAM_PIN = 30
+/** Marker with its number (from ZOOM_NUMEROS) and dot (the overview); the button is always big enough to tap */
+const TAM_NUMERO = 24
+const TAM_PUNTO = 12
+const TAM_TOQUE = 28
 
-function PinMapa({ pin, activo, inerte, refBoton, onClick }: {
+function PinMapa({ pin, activo, numerado, inerte, onClick }: {
   pin: Pin
   activo: boolean
+  numerado: boolean
   inerte: boolean
-  refBoton: (el: HTMLButtonElement | null) => void
   onClick: () => void
 }) {
   const oculto = pin.numero === null
+  const tam = numerado ? TAM_NUMERO : TAM_PUNTO
   return (
     <button
-      ref={refBoton}
       type="button"
       aria-label={oculto ? `${pin.nombre} (oculto)` : `${pin.numero}. ${pin.nombre}`}
       aria-pressed={activo}
@@ -258,21 +344,47 @@ function PinMapa({ pin, activo, inerte, refBoton, onClick }: {
       onClick={(e) => { e.stopPropagation(); onClick() }}
       style={{
         position: 'absolute', left: `${pin.x * 100}%`, top: `${pin.y * 100}%`, transform: 'translate(-50%, -50%)',
-        width: TAM_PIN, height: TAM_PIN, borderRadius: radius.full, padding: 0, lineHeight: 1,
+        width: TAM_TOQUE, height: TAM_TOQUE, padding: 0, border: 'none', background: 'transparent',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        fontFamily: font.ui, fontWeight: 750, fontSize: fs.sm,
-        background: oculto ? c.s3 : c.gold,
-        color: oculto ? c.muted : c.navy,
-        border: oculto ? `2px dashed ${c.goldOrnament}` : `2px solid ${c.navy}`,
-        opacity: oculto && !activo ? 0.72 : 1,
-        boxShadow: activo ? `0 0 0 3px ${c.bg}, 0 0 0 6px ${c.gold}` : shadow[2],
-        cursor: 'pointer',
-        pointerEvents: inerte ? 'none' : 'auto',
-        zIndex: activo ? 2 : 1,
+        cursor: 'pointer', pointerEvents: inerte ? 'none' : 'auto', zIndex: activo ? 2 : 1,
       }}
     >
-      {oculto ? <EyeOff size={14} aria-hidden /> : pin.numero}
+      <span
+        aria-hidden
+        style={{
+          width: tam, height: tam, borderRadius: radius.full, lineHeight: 1, flex: 'none',
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          fontFamily: font.ui, fontWeight: 750, fontSize: fs.xs,
+          background: oculto ? c.s3 : c.gold,
+          color: oculto ? c.muted : c.navy,
+          border: oculto ? `${numerado ? 2 : 1.5}px dashed ${c.goldOrnament}` : `${numerado ? 2 : 1.5}px solid ${c.navy}`,
+          opacity: oculto && !activo ? 0.75 : 1,
+          boxShadow: activo ? `0 0 0 2px ${c.bg}, 0 0 0 4px ${c.gold}` : shadow[1],
+        }}
+      >
+        {numerado && (oculto ? <EyeOff size={12} /> : pin.numero)}
+      </span>
     </button>
+  )
+}
+
+/** The name of the tapped place, beside it (to its left near the right edge) */
+function EtiquetaPin({ pin, numerado }: { pin: Pin; numerado: boolean }) {
+  const hueco = (numerado ? TAM_NUMERO : TAM_PUNTO) / 2 + 8
+  const izquierda = pin.x > 0.62
+  return (
+    <span
+      aria-hidden
+      style={{
+        position: 'absolute', left: `${pin.x * 100}%`, top: `${pin.y * 100}%`, zIndex: 3, pointerEvents: 'none',
+        transform: izquierda ? `translate(calc(-100% - ${hueco}px), -50%)` : `translate(${hueco}px, -50%)`,
+        padding: '4px 9px', borderRadius: radius.sm, background: c.s1, border: `1px solid ${c.gold}`, boxShadow: shadow[2],
+        color: c.text, fontFamily: font.display, fontSize: fs.sm, fontWeight: 650, lineHeight: 1.25, whiteSpace: 'nowrap',
+      }}
+    >
+      {pin.numero !== null && <span style={{ color: c.gold, marginRight: 6 }}>{pin.numero}</span>}
+      {pin.nombre}
+    </span>
   )
 }
 

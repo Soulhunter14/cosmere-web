@@ -18,8 +18,25 @@ sino eres Admin y quiero que las vayan descubriendo y yo se las libero».
   - Ve el mismo plano con los lugares revelados, numerados por orden de revelación (1, 2, 3…).
   - Al tocar uno lee su nombre y lo que el director ha escrito para los jugadores.
   - Debajo tiene la lista «Lugares conocidos». Si no hay ninguno: «El director aún no os ha mostrado ningún lugar».
-- **Para todos:** el plano se amplía a 1×, 2× o 3× y se mueve con el dedo, con el scroll del propio recuadro. Los lugares no cambian
-  de tamaño al ampliar.
+- **Para todos:** el plano se amplía con los botones 1×, 2× y 3×, que conservan el centro, o con dos dedos hasta 4×, que amplían
+  donde se pellizca. Con un dedo se mueve, con el scroll del propio recuadro. Los lugares no cambian de tamaño al ampliar.
+
+## Legibilidad en un móvil (16 dic 2026)
+
+Con marcadores numerados de 30 px, en la vista general de un móvil (unos 650 px de ancho) se tocaban 15 pares de lugares de Urteau.
+Ahora:
+
+- **Puntos según la ampliación.**
+  - Por debajo de 1,5× cada lugar es un punto de 12 px sin número.
+  - Desde 1,5× lleva su número en un marcador de 24 px.
+  - El área que se puede tocar mide siempre 28 px.
+- **Etiqueta.** El lugar tocado muestra su nombre junto al punto (a su izquierda si está cerca del borde derecho), además de la ficha.
+- **Ir al lugar.** Elegir un lugar en una lista lo amplía a 2× (si estaba por debajo), lo centra, lo marca y sube el mapa a la vista.
+- **Plano de mesa sin el marco.** `urteau-mesa.webp` va recortado al óvalo de la ciudad (mapkit `guardar(recorte=…, oval=…)`): la
+  ciudad gana un 25 % de ancho.
+
+Resultado: a 1× (650 px) y a 2× ya no se toca ningún punto. Cambiar el encuadre cambia las posiciones, así que hay que reimportar el
+JSON. La importación recoloca cada lugar por su clave y conserva lo revelado, los nombres y las notas.
 
 Los números de la mesa son los mismos para el director y para los jugadores: «el 3» es el tercer lugar revelado. El número del mapa
 generado (el del PNG del director) solo lo ve el director, en la lista de ocultos.

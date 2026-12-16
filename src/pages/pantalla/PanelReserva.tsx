@@ -229,7 +229,10 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
           />
         ) : (
           <>
-            <Segmented<Pestana> ariaLabel="Lista de la reserva" value={pestana} onChange={setElegida} options={pestanas} />
+            {/* Stays on top while a long list scrolls, so changing list never needs going back up */}
+            <div style={{ position: 'sticky', top: 0, zIndex: 1, background: c.s1, paddingBlock: 4 }}>
+              <Segmented<Pestana> ariaLabel="Lista de la reserva" value={pestana} onChange={setElegida} options={pestanas} />
+            </div>
 
             {pestana === 'activas' && (
               <section aria-labelledby="reserva-activas" style={stack(10)}>

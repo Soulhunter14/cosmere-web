@@ -10,11 +10,12 @@ import { MAX_PROYECCIONES, proyeccionDirector as proyeccionDe, type ProyeccionDi
 
 /**
  * 4: `decisiones`. 5: «La mesa» (`enMesa`, `oculto`, `mostrarSalud`, `mesa`). 6: turns start unchosen (`turno` null),
- * `turnoVisible`, tokens on the map (`mesa.proyeccion.fichas`). 7: `reserva` (side missions kept out of the session). A release
+ * `turnoVisible`, tokens on the map (`mesa.proyeccion.fichas`). 7: `reserva` (side missions kept out of the session). 8: `misionesMarcadas` (missions the director
+ * marked as taken on by the crew). A release
  * that does not know a field would drop it when it saves, so a newer document opens read only in an older release
  * (`PantallaProvider`) instead of losing what the table decided.
  */
-export const VERSION_ESTADO = 7
+export const VERSION_ESTADO = 8
 /** Closed sessions kept in the document (the oldest ones are dropped) */
 const MAX_HISTORIAL = 30
 /** Closed sessions that keep the Markdown of their scenes; older ones keep only the titles and what the table noted (1 MB cap) */
@@ -262,6 +263,11 @@ export interface PantallaEstado {
    * goes that way (`reserva.ts`)
    */
   reserva: EscenaPropia[]
+  /**
+   * Missions (`# Grupo` of their scenes, as written) the director marked as taken on by the crew without an accepted notice on the board
+   * (a consequence that falls on them): the reserve lists them under «Activas» until their scenes reach the session (`mision.ts`)
+   */
+  misionesMarcadas: string[]
   guionTitulo: string
   /** Table state of the script, by scene: endeavours (by scene id), counters and test results (`claveContador`, `claveResultado`) */
   empenos: Record<string, ProgresoEmpeno>
@@ -308,6 +314,7 @@ export const estadoVacio = (): PantallaEstado => ({
   escenaActual: null,
   escenasPropias: [],
   reserva: [],
+  misionesMarcadas: [],
   guionTitulo: '',
   empenos: {},
   contadores: {},
@@ -569,6 +576,9 @@ export function normalizarEstado(raw: unknown): PantallaEstado {
     escenasPropias,
     // Missing before version 7; a scene id also in the session (a hand-edited document) stays only in the session
     reserva: lista(o.reserva, escenaPropia).filter((e) => !idsSesion.has(e.id)),
+    // Missing before version 8; one per mission (compared like the reserve's groups)
+    misionesMarcadas: lista(o.misionesMarcadas, (x) => (typeof x === 'string' && x.trim() ? x.trim() : null))
+      .filter((g, i, todas) => todas.findIndex((h) => foldText(h).trim() === foldText(g).trim()) === i),
     guionTitulo: texto(o.guionTitulo),
     empenos: mapa(o.empenos, (x) => (esObj(x) ? { exitos: Math.max(0, entero(x.exitos)), fallos: Math.max(0, entero(x.fallos)) } : null)),
     contadores: mapa(o.contadores, (x) => (typeof x === 'number' && Number.isFinite(x) ? Math.trunc(x) : null)),

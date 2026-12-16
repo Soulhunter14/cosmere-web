@@ -219,6 +219,9 @@ Una escena declara con `mision:` las misiones secundarias que puede abrir (por e
   duplica nada: la hoja solo deja aceptarla o cambiar el hito.
 - **No añade escenas a la sesión.** Las pasas tú desde la **Reserva**, que muestra en cada misión si está en el panel de la
   banda y si está aceptada o pendiente de aceptar.
+- En la Reserva, una misión aceptada pasa de **«Preparadas»** a **«Activas · pendientes de llevar a la sesión»**, y ahí sigue hasta
+  que pasas alguna de sus escenas a la sesión. Una que les cae encima sin aviso la pasas tú con **«La banda ya la tiene entre
+  manos»**.
 
 La línea es una herramienta del director: no es una prueba ni una decisión, y los jugadores no la ven. Aun así, en los guiones de
 campaña solo se pone si el director la pide. Diseño completo, con el Cartel de La banda y la Reserva relacionada:

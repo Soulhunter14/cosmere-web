@@ -3,10 +3,11 @@
  * Spec: docs/pantalla-director/misiones-activar.md §3
  */
 import type { ToneName } from '../../theme'
-import type { BandaEstado, BandaSecretos } from '../banda/estado'
-import { claveMision, type AvisoMision } from '../banda/misiones'
+import { avisoCerrado, type BandaEstado, type BandaSecretos } from '../banda/estado'
+import { avisoDeMision, claveMision, mismaMision, type AvisoMision } from '../banda/misiones'
 import { ESTADO_AVISO } from '../banda/etiquetas'
-import type { SituacionMision } from './reserva'
+import { misionesDe, situacionMision, type SituacionMision } from './reserva'
+import type { PantallaEstado } from './estado'
 import { leerEscena } from './guion'
 import type { CalendarioMision } from './calendarioMision'
 
@@ -60,7 +61,8 @@ export type DatosBanda = { banda: BandaEstado; secretos: BandaSecretos }
 
 /**
  * Missions the crew sheet knows (a notice or an event linked with them) whose scenes are no longer in the reserve: the reserve lists them
- * under «Activas y cerradas». In the order the board and the calendar have them, without repeats
+ * under «Fuera de la reserva» (or under «Activas» while the crew has one taken on and no scene is in the session yet). In the order the
+ * board and the calendar have them, without repeats
  */
 export function misionesFueraDeReserva(d: DatosBanda, gruposReserva: string[]): string[] {
   const vistas = new Set(gruposReserva.map(claveMision).filter(Boolean))
@@ -95,4 +97,64 @@ export function avisoDeGuion(s: SituacionMision): string {
     if (a) return a
   }
   return ''
+}
+
+// ── Missions taken on, waiting for a session ────────────────────────────────
+
+/** How the crew took a mission on: its notice accepted on the board (direct), or the director's mark (indirect: it fell on them) */
+export type Aceptacion = 'aviso' | 'marca'
+
+/** The director marked the mission as taken on (`PantallaEstado.misionesMarcadas`) */
+export const marcadaPorDirector = (b: Pick<PantallaEstado, 'misionesMarcadas'>, grupo: string) => b.misionesMarcadas.some((g) => mismaMision(g, grupo))
+
+/** Marks or unmarks a mission as taken on by the crew (on the draft of `actualizar`) */
+export function marcarMision(b: PantallaEstado, grupo: string, si: boolean) {
+  const sin = b.misionesMarcadas.filter((g) => !mismaMision(g, grupo))
+  b.misionesMarcadas = si && claveMision(grupo) ? [...sin, grupo.trim()] : sin
+}
+
+/** Whether the crew has taken the mission on: an accepted notice wins; a closed one ends it, mark or not */
+export function aceptacionDe(am: AvisoMision | null, marcada: boolean): Aceptacion | null {
+  const a = am && !am.borrador ? am.aviso : null
+  if (a?.estado === 'aceptado') return 'aviso'
+  if (a && avisoCerrado(a)) return null
+  return marcada ? 'marca' : null
+}
+
+/**
+ * Taken on and still to be brought to a session: none of its scenes is in the session, and it was not played already (some scenes in the
+ * log and none left in the reserve). One with no scene anywhere is waiting too: its scenes are still to be written
+ */
+export const pendienteDeSesion = (s: SituacionMision, aceptacion: Aceptacion | null) =>
+  aceptacion !== null && s.enSesion.length === 0 && (s.enReserva.length > 0 || s.archivadas.length === 0)
+
+export interface MisionActiva {
+  /** `# Grupo`, as the reserve, the notice or the mark writes it */
+  grupo: string
+  aceptacion: Aceptacion
+  /** Its scenes in the reserve (none = still to be written) */
+  enReserva: number
+}
+
+/**
+ * The missions the crew has taken on that wait for the director to bring them to a session («Activas» of the reserve): those of the
+ * reserve in its order, then those with no scene there (accepted notices in the board's order, then the director's marks)
+ */
+export function misionesActivas(b: PantallaEstado, d: DatosBanda | null): MisionActiva[] {
+  const candidatas = [
+    ...misionesDe(b.reserva).map((m) => m.grupo),
+    ...(d ? d.banda.cartel.filter((a) => a.estado === 'aceptado').map((a) => d.secretos.cartel[a.id]?.mision ?? '') : []),
+    ...b.misionesMarcadas,
+  ]
+  const vistas = new Set<string>()
+  const activas: MisionActiva[] = []
+  for (const g of candidatas) {
+    const k = claveMision(g)
+    if (!k || vistas.has(k)) continue
+    vistas.add(k)
+    const s = situacionMision(b, g)
+    const aceptacion = aceptacionDe(d ? avisoDeMision(d.banda, d.secretos, g) : null, marcadaPorDirector(b, g))
+    if (aceptacion && pendienteDeSesion(s, aceptacion)) activas.push({ grupo: g.trim(), aceptacion, enReserva: s.enReserva.length })
+  }
+  return activas
 }

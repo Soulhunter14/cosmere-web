@@ -198,8 +198,30 @@ Las tres fuentes son:
   - **«Preparar aviso»**: crea un borrador enlazado;
   - **«Vincular aviso»**: elige uno del Cartel o de los borradores;
   - **«Vincular hito»**.
-- Un segundo apartado, **«Activas y cerradas»**, lista las misiones con aviso enlazado que ya no tienen escenas en la reserva.
+- Un apartado al final, **«Fuera de la reserva»** (antes «Activas y cerradas»), lista las misiones con aviso enlazado, o marcadas por
+  el director, que ya no tienen escenas en la reserva.
 - `BandaPage` abre la pestaña de `?pestana=cartel`, para que el enlace llegue al Cartel.
+
+**T9. Activas y preparadas (16 dic 2026)**
+
+Decisión de Xavi: la Reserva tiene dos listas. Una misión pasa a activa cuando **la banda la acepta**, de forma directa o indirecta,
+no cuando el calendario llega a su día. Nada entra solo en la sesión: la misión solo cambia de lista y el director sigue pasando sus
+escenas a mano.
+
+- **«Activas · pendientes de llevar a la sesión»**, arriba, con el borde amatista. Son las misiones que la banda ha aceptado y que aún no
+  tienen ninguna escena en la sesión. Entra aquí una misión:
+  - **por aceptación directa**: su aviso del Cartel está «Aceptada» (lo aceptaron los jugadores, o el director con «La banda ya la
+    acepta»). El enlace es el de siempre: `AvisoPrivado.mision` = `# Grupo`;
+  - **por aceptación indirecta**: el director pulsa **«La banda ya la tiene entre manos»** en una misión preparada, porque les ha
+    caído encima sin aviso (los carteles de busca contra Björn). Se guarda en la pantalla, en `PantallaEstado.misionesMarcadas`
+    (`VERSION_ESTADO` 8), y los jugadores no lo ven. **«Devolver a preparadas»** (o «Quitar la marca») la deshace.
+- Una misión aceptada **sin escenas en la reserva** también sale en «Activas», con «Sin escenas en la reserva: prepáralas».
+- Sale de «Activas» cuando alguna de sus escenas pasa a la sesión, cuando ya se jugó (escenas en la bitácora y ninguna en la reserva)
+  o cuando su aviso se cierra (un aviso cerrado gana a la marca). Si se devuelve a la reserva sin jugar, vuelve a «Activas».
+- **«Preparadas»**: el pool, todo lo que la banda aún no ha aceptado.
+- Los botones «Reserva» de la pantalla dicen cuántas hay activas: «Reserva · 37 · 2 activas».
+- Código: `misionesActivas`, `aceptacionDe`, `pendienteDeSesion` y `marcarMision` en `src/pages/pantalla/mision.ts`; las dos listas en
+  `PanelReserva.tsx`. Sin cambios en la API ni en el formato de los guiones.
 
 ## 5. Verificación
 

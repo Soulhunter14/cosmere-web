@@ -30,7 +30,7 @@ import { ESCENA_META } from './meta'
 import { Apartado, CabeceraEscena, Conmutador, EnLinea, Galeria, LeerEnVozAlta, NavegadorEscenas, TecladoNumerico, Tesela } from './piezas'
 import { ALTO_MIN_ESCENA, BAJO_LA_BARRA, irAEscena } from './escenas'
 import { devolverAReserva, escenasDeMision, meterEnReserva, misionEnSesion, type MisionEnSesion } from './reserva'
-import { HojaReserva } from './PanelReserva'
+import { HojaReserva, textoBotonReserva, useMisionesActivas } from './PanelReserva'
 import { MisionesEscena } from './MisionesEscena'
 import { EventosEscena } from './EventosEscena'
 import { BandaDeEscena } from './BandaDeEscena'
@@ -87,6 +87,7 @@ export function PanelGuion({
   onLibro?: () => void
 }) {
   const { estado } = usePantalla()
+  const activas = useMisionesActivas()
   /** An existing scene, or 'markdown' for a new one written as Markdown */
   const [editando, setEditando] = useState<EscenaPropia | 'markdown' | null>(null)
   const [rapida, setRapida] = useState(false)
@@ -135,7 +136,7 @@ export function PanelGuion({
               <Button icon={<Upload size={16} aria-hidden />} onClick={() => setImportando('sesion')}>Importar</Button>
               {onLibro && <Button variant="secondary" icon={<BookOpen size={16} aria-hidden />} onClick={onLibro}>Del libro</Button>}
               <Button variant="secondary" icon={<Archive size={16} aria-hidden />} onClick={() => setEnReserva(true)}>
-                Reserva{estado.reserva.length > 0 ? ` · ${estado.reserva.length}` : ''}
+                {textoBotonReserva(estado.reserva.length, activas.length)}
               </Button>
               <Button variant="secondary" icon={<Plus size={16} aria-hidden />} onClick={() => setRapida(true)}>Nueva escena</Button>
             </div>
@@ -255,6 +256,7 @@ function BarraGuion({ onNueva, onImportar, onLibro, onReserva, irAActual }: {
   irAActual?: { oculto: boolean; onClick: () => void }
 }) {
   const { cId, estado, ultimoDiario } = usePantalla()
+  const activas = useMisionesActivas()
   const { creacion } = useCreacionPantalla(cId)
   const cfg = useWorldConfig()
   const campana = useCampaignStore((s) => s.currentCampaign)
@@ -326,8 +328,8 @@ function BarraGuion({ onNueva, onImportar, onLibro, onReserva, irAActual }: {
           )}
           <Button size="sm" variant="secondary" icon={<Upload size={15} aria-hidden />} onClick={onImportar}>Importar</Button>
           {onLibro && <Button size="sm" variant="secondary" icon={<BookOpen size={15} aria-hidden />} onClick={onLibro}>Del libro</Button>}
-          <Button size="sm" variant="secondary" icon={<Archive size={15} aria-hidden />} onClick={onReserva} aria-label={`Reserva de misiones, ${estado.reserva.length} escena${estado.reserva.length === 1 ? '' : 's'}`}>
-            Reserva{estado.reserva.length > 0 ? ` · ${estado.reserva.length}` : ''}
+          <Button size="sm" variant="secondary" icon={<Archive size={15} aria-hidden />} onClick={onReserva} aria-label={`Reserva de misiones, ${estado.reserva.length} escena${estado.reserva.length === 1 ? '' : 's'}${activas.length > 0 ? `, ${activas.length} activa${activas.length === 1 ? '' : 's'}` : ''}`}>
+            {textoBotonReserva(estado.reserva.length, activas.length)}
           </Button>
           <Button size="sm" variant="secondary" icon={<Plus size={15} aria-hidden />} onClick={onNueva}>Nueva escena</Button>
         </div>

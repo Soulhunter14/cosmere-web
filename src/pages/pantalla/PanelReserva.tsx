@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Archive, ChevronDown, ChevronUp, Download, ListPlus, Trash2, Upload } from 'lucide-react'
-import { Button, ConfirmDialog, EmptyState, IconButton, Sheet } from '../../components/ui'
+import { Archive, ChevronDown, ChevronUp, Download, Hand, ListPlus, Trash2, Undo2, Upload } from 'lucide-react'
+import { Badge, Button, ConfirmDialog, EmptyState, IconButton, Sheet } from '../../components/ui'
 import { c, eyebrow, font, fs, pill, radius, shadow, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { nuevoId, type EscenaPropia } from './estado'
@@ -10,11 +10,16 @@ import { ESCENA_META } from './meta'
 import { archivoDe, misionesDe, pasarASesion, quitarDeReserva, reservaEnMarkdown, type Mision } from './reserva'
 import { useBandaPantalla } from './bandaPantalla'
 import { RelacionMision } from './RelacionMision'
-import { misionesFueraDeReserva } from './mision'
+import { marcadaPorDirector, marcarMision, misionesActivas, misionesFueraDeReserva, type MisionActiva } from './mision'
+import { claveMision } from '../banda/misiones'
 
 const stack = (gap: number): CSSProperties => ({ display: 'flex', flexDirection: 'column', gap })
 const listReset: CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
 const tarjeta: CSSProperties = { padding: 14, borderRadius: radius.lg, background: c.s1, border: `1px solid ${c.border}`, boxShadow: shadow[1] }
+/** A mission the crew has taken on stands out from the pool */
+const tarjetaActiva: CSSProperties = { ...tarjeta, border: `1px solid ${tone.amatista.border}`, borderLeft: `4px solid ${tone.amatista.fg}` }
+const titulo: CSSProperties = { fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, lineHeight: 1.25, color: c.text }
+const explica: CSSProperties = { fontSize: fs.sm, color: c.muted, marginTop: -4 }
 
 const nombreMision = (m: Mision) => m.grupo || 'Escenas sin misión'
 const escenas = (n: number) => `${n} escena${n === 1 ? '' : 's'}`
@@ -22,10 +27,23 @@ const escenas = (n: number) => `${n} escena${n === 1 ? '' : 's'}`
 /** What a removal asks to confirm: a whole mission or one scene */
 type Quitar = { tipo: 'mision'; mision: Mision } | { tipo: 'escena'; escena: EscenaPropia }
 
+/** The missions the crew has taken on that wait for a session, with the crew sheet (null while it loads or without a crew) */
+export function useMisionesActivas(): MisionActiva[] {
+  const { estado, cId } = usePantalla()
+  return misionesActivas(estado, useBandaPantalla(cId))
+}
+
+/** «Reserva · 37 · 2 activas»: the text of the buttons that open the reserve */
+export function textoBotonReserva(escenasEnReserva: number, activas: number) {
+  return `Reserva${escenasEnReserva > 0 ? ` · ${escenasEnReserva}` : ''}${activas > 0 ? ` · ${activas} activa${activas === 1 ? '' : 's'}` : ''}`
+}
+
 /**
- * «Reserva»: the side missions prepared out of the session. The director adds a whole mission or one scene right after the
- * current scene (or at the end) when the table goes that way; they leave the reserve. It also imports, downloads and removes. A mission
- * with an event on the crew's calendar shows its deadline (docs/banda/propuesta-calendario.md).
+ * «Reserva»: the side missions prepared out of the session, in two lists. «Activas» are those the crew has taken on (its notice accepted on
+ * the board, or the director's mark when it fell on them) and the director still has to bring to a session, even with no scene written
+ * yet; «Preparadas» is the pool, all the crew has not taken on. The director adds a whole mission or one scene right after the current
+ * scene (or at the end) when the table goes that way; they leave the reserve, and the mission leaves «Activas». It also imports,
+ * downloads and removes. Spec: docs/pantalla-director/misiones-activar.md §«Activas y preparadas»
  */
 export function HojaReserva({ onClose, onImportar, onVer, vista }: {
   onClose: () => void
@@ -42,8 +60,15 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
   const [quitando, setQuitando] = useState<Quitar | null>(null)
   const [aviso, setAviso] = useState<{ texto: string; id: string | null } | null>(null)
   const misiones = misionesDe(estado.reserva)
-  /** Missions the crew sheet links to that have left the reserve (in the session, played or only a notice) */
-  const fuera = banda ? misionesFueraDeReserva(banda, misiones.map((m) => m.grupo)) : []
+  const activas = misionesActivas(estado, banda)
+  const activa = (grupo: string) => activas.find((a) => a.grupo && claveMision(a.grupo) === claveMision(grupo)) ?? null
+  const preparadas = misiones.filter((m) => !activa(m.grupo))
+  const conEscenas = misiones.filter((m) => activa(m.grupo))
+  const sinEscenas = activas.filter((a) => a.enReserva === 0)
+  /** Missions the crew sheet links to (or the director marked) that are neither in the reserve nor waiting (in the session, played or closed) */
+  const vistos = [...misiones.map((m) => m.grupo), ...sinEscenas.map((a) => a.grupo)]
+  const fuera = [...(banda ? misionesFueraDeReserva(banda, vistos) : []), ...estado.misionesMarcadas]
+    .filter((g, i, todas) => !vistos.some((v) => claveMision(v) === claveMision(g)) && todas.findIndex((h) => claveMision(h) === claveMision(g)) === i)
   const actualId = estado.escenaActual?.origen === 'propia' && estado.escenasPropias.some((e) => e.id === estado.escenaActual?.escenaId)
     ? estado.escenaActual.escenaId
     : null
@@ -57,12 +82,101 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
     setAviso({ texto: actual ? `${que} añadida${s} a la sesión ${donde}.` : `${que} añadida${s} al final de la sesión.`, id: primera })
   }
 
+  const marcar = (grupo: string, si: boolean) => {
+    actualizar((b) => marcarMision(b, grupo, si))
+    setAviso({
+      texto: si ? `«${grupo}» pasa a activas: la banda ya la tiene entre manos.` : `«${grupo}» ya no está marcada como activa.`,
+      id: null,
+    })
+  }
+
   const confirmarQuitar = () => {
     if (!quitando) return
     const ids = quitando.tipo === 'mision' ? quitando.mision.escenas.map((e) => e.id) : [quitando.escena.id]
     actualizar((b) => quitarDeReserva(b, ids))
     setAviso({ texto: quitando.tipo === 'mision' ? `«${nombreMision(quitando.mision)}» quitada de la reserva.` : `«${tituloDe(quitando.escena)}» quitada de la reserva.`, id: null })
     setQuitando(null)
+  }
+
+  /** Under an active mission: how the crew took it on, and the director's way back when it was his mark */
+  const comoActiva = (a: MisionActiva, sinEscenasAqui: boolean) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      {a.aceptacion === 'marca' && <Badge tone="amatista">Entre manos · marcada por ti</Badge>}
+      {a.aceptacion === 'marca' && (
+        <Button size="sm" variant="ghost" icon={<Undo2 size={14} aria-hidden />} onClick={() => marcar(a.grupo, false)}>
+          {sinEscenasAqui ? 'Quitar la marca' : 'Devolver a preparadas'}
+        </Button>
+      )}
+    </div>
+  )
+
+  const tarjetaMision = (m: Mision) => {
+    const a = activa(m.grupo)
+    return (
+      <li key={m.grupo || '-'} style={{ ...(a ? tarjetaActiva : tarjeta), ...stack(10) }}>
+        <header style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+            <p style={{ ...eyebrow, color: a ? tone.amatista.fg : tone.gold.fg }}>Misión · {escenas(m.escenas.length)}</p>
+            <h4 style={titulo}>{nombreMision(m)}</h4>
+            {m.grupo && (
+              <div style={{ ...stack(6), marginTop: 6 }}>
+                <RelacionMision grupo={m.grupo} datos={banda} />
+                {a ? comoActiva(a, false) : (
+                  <div>
+                    <Button size="sm" variant="ghost" icon={<Hand size={14} aria-hidden />} onClick={() => marcar(m.grupo, true)}>
+                      La banda ya la tiene entre manos
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <Button size="sm" variant="gold" icon={<ListPlus size={15} aria-hidden />} onClick={() => anadir(m.escenas.map((e) => e.id), `«${nombreMision(m)}» (${escenas(m.escenas.length)})`)}>
+              Añadir misión
+            </Button>
+            <IconButton label={`Descargar «${nombreMision(m)}» en .md`} variant="surface" size={36} onClick={() => descargarTexto(archivoDe(m.grupo), reservaEnMarkdown(m.escenas))}>
+              <Download size={15} aria-hidden />
+            </IconButton>
+            <IconButton label={`Quitar «${nombreMision(m)}» de la reserva`} variant="danger" size={36} onClick={() => setQuitando({ tipo: 'mision', mision: m })}>
+              <Trash2 size={15} aria-hidden />
+            </IconButton>
+          </div>
+        </header>
+        <ol style={{ ...listReset, ...stack(6) }}>
+          {m.escenas.map((esc, i) => {
+            const e = leerEscena(esc.md)
+            const meta = ESCENA_META[e.tipo]
+            const Icono = meta.icon
+            const viendo = abierta === esc.id
+            return (
+              <li key={esc.id} style={{ ...stack(8), padding: '8px 10px', borderRadius: radius.md, background: c.s2, border: `1px solid ${c.border}` }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ ...numeralPeq, color: c.subtle }}>{i + 1}</span>
+                  <span style={{ ...pill(meta.tone), fontSize: fs.xs }}><Icono size={13} aria-hidden />{meta.label}</span>
+                  <span style={{ flex: '1 1 160px', minWidth: 0, fontWeight: 600, color: c.text }}>{e.titulo}</span>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={viendo ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />}
+                      aria-expanded={viendo}
+                      onClick={() => setAbierta(viendo ? null : esc.id)}
+                    >
+                      Ver
+                    </Button>
+                    <IconButton label={`Quitar «${e.titulo}» de la reserva`} variant="danger" size={36} onClick={() => setQuitando({ tipo: 'escena', escena: esc })}>
+                      <Trash2 size={15} aria-hidden />
+                    </IconButton>
+                  </div>
+                </div>
+                {viendo && vista(esc)}
+              </li>
+            )
+          })}
+        </ol>
+      </li>
+    )
   }
 
   return (
@@ -95,7 +209,7 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
           )}
         </div>
 
-        {misiones.length === 0 ? (
+        {misiones.length === 0 && activas.length === 0 ? (
           <EmptyState
             icon={<Archive size={22} aria-hidden />}
             title="La reserva está vacía"
@@ -103,75 +217,55 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
             action={<Button icon={<Upload size={16} aria-hidden />} onClick={onImportar}>Importar a la reserva</Button>}
           />
         ) : (
-          <ul style={{ ...listReset, ...stack(12) }}>
-            {misiones.map((m) => (
-              <li key={m.grupo || '-'} style={{ ...tarjeta, ...stack(10) }}>
-                <header style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                    <p style={{ ...eyebrow, color: tone.gold.fg }}>Misión · {escenas(m.escenas.length)}</p>
-                    <h3 style={{ fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, lineHeight: 1.25, color: c.text }}>{nombreMision(m)}</h3>
-                    {m.grupo && (
-                      <div style={{ marginTop: 6 }}><RelacionMision grupo={m.grupo} datos={banda} /></div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <Button size="sm" variant="gold" icon={<ListPlus size={15} aria-hidden />} onClick={() => anadir(m.escenas.map((e) => e.id), `«${nombreMision(m)}» (${escenas(m.escenas.length)})`)}>
-                      Añadir misión
-                    </Button>
-                    <IconButton label={`Descargar «${nombreMision(m)}» en .md`} variant="surface" size={36} onClick={() => descargarTexto(archivoDe(m.grupo), reservaEnMarkdown(m.escenas))}>
-                      <Download size={15} aria-hidden />
-                    </IconButton>
-                    <IconButton label={`Quitar «${nombreMision(m)}» de la reserva`} variant="danger" size={36} onClick={() => setQuitando({ tipo: 'mision', mision: m })}>
-                      <Trash2 size={15} aria-hidden />
-                    </IconButton>
-                  </div>
-                </header>
-                <ol style={{ ...listReset, ...stack(6) }}>
-                  {m.escenas.map((esc, i) => {
-                    const e = leerEscena(esc.md)
-                    const meta = ESCENA_META[e.tipo]
-                    const Icono = meta.icon
-                    const viendo = abierta === esc.id
-                    return (
-                      <li key={esc.id} style={{ ...stack(8), padding: '8px 10px', borderRadius: radius.md, background: c.s2, border: `1px solid ${c.border}` }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <span style={{ ...numeralPeq, color: c.subtle }}>{i + 1}</span>
-                          <span style={{ ...pill(meta.tone), fontSize: fs.xs }}><Icono size={13} aria-hidden />{meta.label}</span>
-                          <span style={{ flex: '1 1 160px', minWidth: 0, fontWeight: 600, color: c.text }}>{e.titulo}</span>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              icon={viendo ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />}
-                              aria-expanded={viendo}
-                              onClick={() => setAbierta(viendo ? null : esc.id)}
-                            >
-                              Ver
-                            </Button>
-                            <IconButton label={`Quitar «${e.titulo}» de la reserva`} variant="danger" size={36} onClick={() => setQuitando({ tipo: 'escena', escena: esc })}>
-                              <Trash2 size={15} aria-hidden />
-                            </IconButton>
-                          </div>
-                        </div>
-                        {viendo && vista(esc)}
-                      </li>
-                    )
-                  })}
-                </ol>
-              </li>
-            ))}
-          </ul>
+          <>
+            <section aria-labelledby="reserva-activas" style={stack(10)}>
+              <h3 id="reserva-activas" style={{ ...eyebrow, color: tone.amatista.fg }}>Activas · pendientes de llevar a la sesión · {activas.length}</h3>
+              <p style={explica}>
+                {activas.length > 0
+                  ? 'La banda ya las ha aceptado: en el Cartel o porque las has marcado tú. Pasa sus escenas a la sesión cuando toque.'
+                  : 'Ninguna. Una misión llega aquí cuando la banda acepta su aviso en el Cartel o cuando marcas que la banda ya la tiene entre manos.'}
+              </p>
+              {activas.length > 0 && (
+                <ul style={{ ...listReset, ...stack(12) }}>
+                  {conEscenas.map(tarjetaMision)}
+                  {sinEscenas.map((a) => (
+                    <li key={a.grupo} style={{ ...tarjetaActiva, ...stack(8) }}>
+                      <p style={{ ...eyebrow, color: tone.amatista.fg }}>Misión · sin escenas</p>
+                      <h4 style={titulo}>{a.grupo}</h4>
+                      <p style={{ fontSize: fs.sm, color: c.text }}>Sin escenas en la reserva: prepáralas e impórtalas aquí para llevarla a la sesión.</p>
+                      <RelacionMision grupo={a.grupo} datos={banda} />
+                      {comoActiva(a, true)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section aria-labelledby="reserva-preparadas" style={stack(10)}>
+              <h3 id="reserva-preparadas" style={{ ...eyebrow, color: tone.gold.fg, paddingTop: 6 }}>Preparadas · {preparadas.length}</h3>
+              <p style={explica}>
+                {preparadas.length > 0 ? 'El pool: lo que la banda aún no ha aceptado.' : 'Ninguna: todas las misiones de la reserva están activas.'}
+              </p>
+              {preparadas.length > 0 && <ul style={{ ...listReset, ...stack(12) }}>{preparadas.map(tarjetaMision)}</ul>}
+            </section>
+          </>
         )}
 
         {fuera.length > 0 && (
           <section aria-labelledby="reserva-fuera" style={stack(10)}>
-            <h3 id="reserva-fuera" style={{ ...eyebrow, color: c.subtle, paddingTop: 6 }}>Activas y cerradas</h3>
-            <p style={{ fontSize: fs.sm, color: c.muted, marginTop: -4 }}>Misiones con aviso o evento en la banda cuyas escenas ya no están en la reserva.</p>
+            <h3 id="reserva-fuera" style={{ ...eyebrow, color: c.subtle, paddingTop: 6 }}>Fuera de la reserva</h3>
+            <p style={explica}>Misiones con aviso o evento en la banda, o marcadas por ti, cuyas escenas ya no están en la reserva: en la sesión, jugadas o cerradas.</p>
             <ul style={{ ...listReset, ...stack(10) }}>
               {fuera.map((g) => (
                 <li key={g} style={{ ...tarjeta, ...stack(8) }}>
-                  <h4 style={{ fontFamily: font.display, fontSize: fs.lg, fontWeight: 600, lineHeight: 1.25, color: c.text }}>{g}</h4>
+                  <h4 style={titulo}>{g}</h4>
                   <RelacionMision grupo={g} datos={banda} />
+                  {marcadaPorDirector(estado, g) && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Badge tone="amatista">Entre manos · marcada por ti</Badge>
+                      <Button size="sm" variant="ghost" icon={<Undo2 size={14} aria-hidden />} onClick={() => marcar(g, false)}>Quitar la marca</Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

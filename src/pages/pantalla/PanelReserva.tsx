@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Archive, ChevronDown, ChevronUp, Download, Hand, ListPlus, Trash2, Undo2, Upload } from 'lucide-react'
-import { Badge, Button, ConfirmDialog, EmptyState, IconButton, Sheet } from '../../components/ui'
+import { Badge, Button, ConfirmDialog, EmptyState, IconButton, Segmented, Sheet } from '../../components/ui'
 import { c, eyebrow, font, fs, pill, radius, shadow, tone } from '../../theme'
 import { usePantalla } from './contexto'
 import { nuevoId, type EscenaPropia } from './estado'
@@ -24,6 +24,9 @@ const explica: CSSProperties = { fontSize: fs.sm, color: c.muted, marginTop: -4 
 const nombreMision = (m: Mision) => m.grupo || 'Escenas sin misión'
 const escenas = (n: number) => `${n} escena${n === 1 ? '' : 's'}`
 
+/** The lists of the reserve, one at a time */
+type Pestana = 'activas' | 'preparadas' | 'fuera'
+
 /** What a removal asks to confirm: a whole mission or one scene */
 type Quitar = { tipo: 'mision'; mision: Mision } | { tipo: 'escena'; escena: EscenaPropia }
 
@@ -39,7 +42,7 @@ export function textoBotonReserva(escenasEnReserva: number, activas: number) {
 }
 
 /**
- * «Reserva»: the side missions prepared out of the session, in two lists. «Activas» are those the crew has taken on (its notice accepted on
+ * «Reserva»: the side missions prepared out of the session, in two lists (tabs, with a third for those already out of it). «Activas» are those the crew has taken on (its notice accepted on
  * the board, or the director's mark when it fell on them) and the director still has to bring to a session, even with no scene written
  * yet; «Preparadas» is the pool, all the crew has not taken on. The director adds a whole mission or one scene right after the current
  * scene (or at the end) when the table goes that way; they leave the reserve, and the mission leaves «Activas». It also imports,
@@ -59,6 +62,8 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
   const [abierta, setAbierta] = useState<string | null>(null)
   const [quitando, setQuitando] = useState<Quitar | null>(null)
   const [aviso, setAviso] = useState<{ texto: string; id: string | null } | null>(null)
+  /** The list chosen (null = the first with something to do: «Activas» when there is one) */
+  const [elegida, setElegida] = useState<Pestana | null>(null)
   const misiones = misionesDe(estado.reserva)
   const activas = misionesActivas(estado, banda)
   const activa = (grupo: string) => activas.find((a) => a.grupo && claveMision(a.grupo) === claveMision(grupo)) ?? null
@@ -69,6 +74,12 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
   const vistos = [...misiones.map((m) => m.grupo), ...sinEscenas.map((a) => a.grupo)]
   const fuera = [...(banda ? misionesFueraDeReserva(banda, vistos) : []), ...estado.misionesMarcadas]
     .filter((g, i, todas) => !vistos.some((v) => claveMision(v) === claveMision(g)) && todas.findIndex((h) => claveMision(h) === claveMision(g)) === i)
+  const pestana: Pestana = elegida === 'fuera' && fuera.length === 0 ? 'preparadas' : elegida ?? (activas.length > 0 ? 'activas' : 'preparadas')
+  const pestanas: { value: Pestana; label: string; ariaLabel: string }[] = [
+    { value: 'activas', label: `Activas · ${activas.length}`, ariaLabel: `Activas, pendientes de llevar a la sesión: ${activas.length}` },
+    { value: 'preparadas', label: `Preparadas · ${preparadas.length}`, ariaLabel: `Preparadas: ${preparadas.length}` },
+    ...(fuera.length > 0 ? [{ value: 'fuera' as const, label: `Fuera · ${fuera.length}`, ariaLabel: `Fuera de la reserva: ${fuera.length}` }] : []),
+  ]
   const actualId = estado.escenaActual?.origen === 'propia' && estado.escenasPropias.some((e) => e.id === estado.escenaActual?.escenaId)
     ? estado.escenaActual.escenaId
     : null
@@ -209,7 +220,7 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
           )}
         </div>
 
-        {misiones.length === 0 && activas.length === 0 ? (
+        {misiones.length === 0 && activas.length === 0 && fuera.length === 0 ? (
           <EmptyState
             icon={<Archive size={22} aria-hidden />}
             title="La reserva está vacía"
@@ -218,58 +229,66 @@ export function HojaReserva({ onClose, onImportar, onVer, vista }: {
           />
         ) : (
           <>
-            <section aria-labelledby="reserva-activas" style={stack(10)}>
-              <h3 id="reserva-activas" style={{ ...eyebrow, color: tone.amatista.fg }}>Activas · pendientes de llevar a la sesión · {activas.length}</h3>
-              <p style={explica}>
-                {activas.length > 0
-                  ? 'La banda ya las ha aceptado: en el Cartel o porque las has marcado tú. Pasa sus escenas a la sesión cuando toque.'
-                  : 'Ninguna. Una misión llega aquí cuando la banda acepta su aviso en el Cartel o cuando marcas que la banda ya la tiene entre manos.'}
-              </p>
-              {activas.length > 0 && (
-                <ul style={{ ...listReset, ...stack(12) }}>
-                  {conEscenas.map(tarjetaMision)}
-                  {sinEscenas.map((a) => (
-                    <li key={a.grupo} style={{ ...tarjetaActiva, ...stack(8) }}>
-                      <p style={{ ...eyebrow, color: tone.amatista.fg }}>Misión · sin escenas</p>
-                      <h4 style={titulo}>{a.grupo}</h4>
-                      <p style={{ fontSize: fs.sm, color: c.text }}>Sin escenas en la reserva: prepáralas e impórtalas aquí para llevarla a la sesión.</p>
-                      <RelacionMision grupo={a.grupo} datos={banda} />
-                      {comoActiva(a, true)}
+            <Segmented<Pestana> ariaLabel="Lista de la reserva" value={pestana} onChange={setElegida} options={pestanas} />
+
+            {pestana === 'activas' && (
+              <section aria-labelledby="reserva-activas" style={stack(10)}>
+                <h3 id="reserva-activas" style={{ ...eyebrow, color: tone.amatista.fg }}>Activas · pendientes de llevar a la sesión</h3>
+                <p style={explica}>
+                  {activas.length > 0
+                    ? 'La banda ya las ha aceptado: en el Cartel o porque las has marcado tú. Pasa sus escenas a la sesión cuando toque.'
+                    : 'Ninguna. Una misión llega aquí cuando la banda acepta su aviso en el Cartel o cuando marcas que la banda ya la tiene entre manos.'}
+                </p>
+                {activas.length > 0 && (
+                  <ul style={{ ...listReset, ...stack(12) }}>
+                    {conEscenas.map(tarjetaMision)}
+                    {sinEscenas.map((a) => (
+                      <li key={a.grupo} style={{ ...tarjetaActiva, ...stack(8) }}>
+                        <p style={{ ...eyebrow, color: tone.amatista.fg }}>Misión · sin escenas</p>
+                        <h4 style={titulo}>{a.grupo}</h4>
+                        <p style={{ fontSize: fs.sm, color: c.text }}>Sin escenas en la reserva: prepáralas e impórtalas aquí para llevarla a la sesión.</p>
+                        <RelacionMision grupo={a.grupo} datos={banda} />
+                        {comoActiva(a, true)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {pestana === 'preparadas' && (
+              <section aria-labelledby="reserva-preparadas" style={stack(10)}>
+                <h3 id="reserva-preparadas" style={{ ...eyebrow, color: tone.gold.fg }}>Preparadas</h3>
+                <p style={explica}>
+                  {preparadas.length > 0
+                    ? 'El pool: lo que la banda aún no ha aceptado.'
+                    : misiones.length > 0 ? 'Ninguna: todas las misiones de la reserva están activas.' : 'Ninguna: importa aquí las misiones que prepares.'}
+                </p>
+                {preparadas.length > 0 && <ul style={{ ...listReset, ...stack(12) }}>{preparadas.map(tarjetaMision)}</ul>}
+              </section>
+            )}
+
+            {pestana === 'fuera' && (
+              <section aria-labelledby="reserva-fuera" style={stack(10)}>
+                <h3 id="reserva-fuera" style={{ ...eyebrow, color: c.subtle }}>Fuera de la reserva</h3>
+                <p style={explica}>Misiones con aviso o evento en la banda, o marcadas por ti, cuyas escenas ya no están en la reserva: en la sesión, jugadas o cerradas.</p>
+                <ul style={{ ...listReset, ...stack(10) }}>
+                  {fuera.map((g) => (
+                    <li key={g} style={{ ...tarjeta, ...stack(8) }}>
+                      <h4 style={titulo}>{g}</h4>
+                      <RelacionMision grupo={g} datos={banda} />
+                      {marcadaPorDirector(estado, g) && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <Badge tone="amatista">Entre manos · marcada por ti</Badge>
+                          <Button size="sm" variant="ghost" icon={<Undo2 size={14} aria-hidden />} onClick={() => marcar(g, false)}>Quitar la marca</Button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
-              )}
-            </section>
-
-            <section aria-labelledby="reserva-preparadas" style={stack(10)}>
-              <h3 id="reserva-preparadas" style={{ ...eyebrow, color: tone.gold.fg, paddingTop: 6 }}>Preparadas · {preparadas.length}</h3>
-              <p style={explica}>
-                {preparadas.length > 0 ? 'El pool: lo que la banda aún no ha aceptado.' : 'Ninguna: todas las misiones de la reserva están activas.'}
-              </p>
-              {preparadas.length > 0 && <ul style={{ ...listReset, ...stack(12) }}>{preparadas.map(tarjetaMision)}</ul>}
-            </section>
+              </section>
+            )}
           </>
-        )}
-
-        {fuera.length > 0 && (
-          <section aria-labelledby="reserva-fuera" style={stack(10)}>
-            <h3 id="reserva-fuera" style={{ ...eyebrow, color: c.subtle, paddingTop: 6 }}>Fuera de la reserva</h3>
-            <p style={explica}>Misiones con aviso o evento en la banda, o marcadas por ti, cuyas escenas ya no están en la reserva: en la sesión, jugadas o cerradas.</p>
-            <ul style={{ ...listReset, ...stack(10) }}>
-              {fuera.map((g) => (
-                <li key={g} style={{ ...tarjeta, ...stack(8) }}>
-                  <h4 style={titulo}>{g}</h4>
-                  <RelacionMision grupo={g} datos={banda} />
-                  {marcadaPorDirector(estado, g) && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <Badge tone="amatista">Entre manos · marcada por ti</Badge>
-                      <Button size="sm" variant="ghost" icon={<Undo2 size={14} aria-hidden />} onClick={() => marcar(g, false)}>Quitar la marca</Button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
         )}
       </div>
       <ConfirmDialog

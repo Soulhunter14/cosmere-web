@@ -204,7 +204,8 @@ Las tres fuentes son:
 
 **T9. Activas y preparadas (16 dic 2026)**
 
-Decisión de Xavi: la Reserva tiene dos listas. Una misión pasa a activa cuando **la banda la acepta**, de forma directa o indirecta,
+Decisión de Xavi: la Reserva tiene dos listas, en pestañas con su recuento («Activas · 2», «Preparadas · 7» y, si hay alguna,
+«Fuera · N»), para no recorrer todas las misiones. Se abre en «Activas» si hay alguna y, si no, en «Preparadas». Una misión pasa a activa cuando **la banda la acepta**, de forma directa o indirecta,
 no cuando el calendario llega a su día. Nada entra solo en la sesión: la misión solo cambia de lista y el director sigue pasando sus
 escenas a mano.
 

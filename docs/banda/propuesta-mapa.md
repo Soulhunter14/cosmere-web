@@ -32,6 +32,9 @@ Ahora:
   - El área que se puede tocar mide siempre 28 px.
 - **Etiqueta.** El lugar tocado muestra su nombre junto al punto (a su izquierda si está cerca del borde derecho), además de la ficha.
 - **Ir al lugar.** Elegir un lugar en una lista lo amplía a 2× (si estaba por debajo), lo centra, lo marca y sube el mapa a la vista.
+- **Arrastrar con el ratón** (16 dic 2026, tarde). Ampliado, el plano se coge y se arrastra (cursor de mano). Un clic que apenas se
+  mueve (menos de 4 px) sigue eligiendo un lugar o colocando uno nuevo. Con el dedo, el marco se desplaza con el scroll nativo, como
+  antes.
 - **Plano de mesa sin el marco.** `urteau-mesa.webp` va recortado al óvalo de la ciudad (mapkit `guardar(recorte=…, oval=…)`): la
   ciudad gana un 25 % de ancho.
 

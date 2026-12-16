@@ -3,9 +3,10 @@
  * has revealed, numbered in the order they were revealed. The director also sees the hidden ones (dimmed), adds, moves, edits, reveals
  * and hides them, and imports the places of a generated map. The hidden places live in his private part, which never reaches a player.
  * Legible on a phone: at the overview zoom the places are small dots (the name of the tapped one beside it); from 1.5× they carry their
- * number. A place chosen in a list is enlarged and centred, and two fingers zoom where they pinch.
+ * number. A place chosen in a list is enlarged and centred, and two fingers zoom where they pinch. With a mouse the enlarged map is
+ * grabbed and dragged (a finger scrolls it natively).
  */
-import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type TouchEvent } from 'react'
 import { Crosshair, Eye, EyeOff, FileJson, Map as MapaIcon, MapPin, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
 import { Button, ConfirmDialog, EmptyState, ErrorMessage, IconButton, Segmented } from '../../components/ui'
 import { c, eyebrow, font, fs, radius, shadow } from '../../theme'
@@ -23,6 +24,8 @@ const ZOOM_MAX = 4
 /** From this zoom the places are numbered markers; below it, dots */
 const ZOOM_NUMEROS = 1.5
 const limitarZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(1, z))
+/** Pixels the mouse must travel before a press becomes a drag (a shorter press stays a click) */
+const UMBRAL_ARRASTRE = 4
 
 /**
  * Where the view must land after a zoom: the point (fx, fy), fractions of the map, goes under (vx, vy), pixels of the visible frame
@@ -59,6 +62,9 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
   const marcoRef = useRef<HTMLDivElement>(null)
   const interiorRef = useRef<HTMLDivElement>(null)
   const pellizco = useRef<{ d0: number; z0: number; fx: number; fy: number } | null>(null)
+  const arrastre = useRef<{ x: number; y: number; sl: number; st: number; movido: boolean } | null>(null)
+  const tragarClic = useRef(false)
+  const [arrastrando, setArrastrando] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
   const [colocar, setColocar] = useState<Colocar | null>(null)
   const [hoja, setHoja] = useState<'plano' | 'importar' | null>(null)
@@ -121,6 +127,47 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
   const acabarPellizco = (e: TouchEvent<HTMLDivElement>) => {
     if (e.touches.length < 2) pellizco.current = null
   }
+
+  // The mouse: press and drag to move the enlarged map; a press that barely moved is still a click (a place, or where one goes)
+  const empezarArrastre = (e: PointerEvent<HTMLDivElement>) => {
+    const marco = marcoRef.current
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !marco) return
+    arrastre.current = { x: e.clientX, y: e.clientY, sl: marco.scrollLeft, st: marco.scrollTop, movido: false }
+  }
+  const moverArrastre = (e: PointerEvent<HTMLDivElement>) => {
+    const a = arrastre.current
+    const marco = marcoRef.current
+    if (!a || !marco) return
+    // Released outside the map before it became a drag: forget it
+    if (!(e.buttons & 1)) { arrastre.current = null; return }
+    const dx = e.clientX - a.x
+    const dy = e.clientY - a.y
+    if (!a.movido) {
+      if (Math.hypot(dx, dy) < UMBRAL_ARRASTRE) return
+      a.movido = true
+      marco.setPointerCapture(e.pointerId)
+      setArrastrando(true)
+    }
+    marco.scrollLeft = a.sl - dx
+    marco.scrollTop = a.st - dy
+  }
+  const acabarArrastre = (e: PointerEvent<HTMLDivElement>) => {
+    const a = arrastre.current
+    if (!a) return
+    arrastre.current = null
+    if (!a.movido) return
+    tragarClic.current = true
+    setArrastrando(false)
+    if (marcoRef.current?.hasPointerCapture(e.pointerId)) marcoRef.current.releasePointerCapture(e.pointerId)
+  }
+  // The click that ends a drag selects nothing and places nothing
+  const filtrarClic = (e: MouseEvent<HTMLDivElement>) => {
+    if (!tragarClic.current) return
+    tragarClic.current = false
+    e.stopPropagation()
+    e.preventDefault()
+  }
+  const ampliado = zoom > 1.01
 
   const conocidos = new Map(mapa.lugares.map((l, i) => [l.id, i + 1]))
   const pines: Pin[] = secretos
@@ -224,15 +271,20 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
       )}
       {error && <ErrorMessage message={error} />}
 
-      {/* The map: native scroll pans it when it is enlarged, two fingers zoom it; the places keep their size at any zoom */}
+      {/* The map: native scroll (or the mouse, dragging) pans it when it is enlarged, two fingers zoom it; the places keep their size */}
       <div
         ref={marcoRef}
         onTouchStart={empezarPellizco}
         onTouchMove={moverPellizco}
         onTouchEnd={acabarPellizco}
         onTouchCancel={acabarPellizco}
+        onPointerDown={empezarArrastre}
+        onPointerMove={moverArrastre}
+        onPointerUp={acabarArrastre}
+        onPointerCancel={acabarArrastre}
+        onClickCapture={filtrarClic}
         style={{
-          touchAction: 'pan-x pan-y',
+          touchAction: 'pan-x pan-y', cursor: arrastrando ? 'grabbing' : undefined,
           overflow: 'auto', maxHeight: '72vh', borderRadius: radius.md, border: `1px solid ${colocar ? c.gold : c.border}`,
           background: c.s2, boxShadow: shadow[1], WebkitOverflowScrolling: 'touch',
         }}
@@ -240,7 +292,10 @@ export function PanelMapa({ banda, secretos, editable, aplicar }: {
         <div
           ref={interiorRef}
           onClick={tocarMapa}
-          style={{ position: 'relative', width: `${zoom * 100}%`, cursor: colocar ? 'crosshair' : 'default', lineHeight: 0 }}
+          style={{
+            position: 'relative', width: `${zoom * 100}%`, lineHeight: 0, userSelect: 'none',
+            cursor: arrastrando ? 'grabbing' : colocar ? 'crosshair' : ampliado ? 'grab' : 'default',
+          }}
         >
           {sinImagen === mapa.imagen ? (
             <div style={{ padding: 24, lineHeight: 1.4 }}><ErrorMessage message="No se puede cargar la imagen del plano." /></div>

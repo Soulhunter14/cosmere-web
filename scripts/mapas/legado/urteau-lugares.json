@@ -36,8 +36,8 @@
    "n": 5,
    "clave": "puerto",
    "leyenda": "Puerto del canal y su taberna",
-   "x": 0.5151,
-   "y": 0.8423
+   "x": 0.4955,
+   "y": 0.8359
   },
   {
    "n": 6,
@@ -57,8 +57,8 @@
    "n": 8,
    "clave": "tres-hogares",
    "leyenda": "Casa de los tres hogares",
-   "x": 0.704,
-   "y": 0.7734
+   "x": 0.7008,
+   "y": 0.7545
   },
   {
    "n": 9,
@@ -78,8 +78,8 @@
    "n": 11,
    "clave": "ahorcado",
    "leyenda": "El Ahorcado y su foso",
-   "x": 0.3945,
-   "y": 0.7798
+   "x": 0.4056,
+   "y": 0.7946
   },
   {
    "n": 12,
@@ -141,8 +141,8 @@
    "n": 20,
    "clave": "puesto-control",
    "leyenda": "Al sur: puesto de control y Luthadel",
-   "x": 0.4759,
-   "y": 0.9057
+   "x": 0.4675,
+   "y": 0.8983
   }
  ]
 }

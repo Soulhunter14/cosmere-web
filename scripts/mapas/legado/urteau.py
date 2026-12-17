@@ -79,13 +79,13 @@ def construir():
     pt(1225, 718, 'Mercado de los Surcos', 'mercado')
     pt(1160, 808, 'Callejón de las tenerías', 'tenerias')
     pt(1075, 842, 'Solar del almacén quemado', 'almacen-quemado')
-    pt(975, 925, 'Puerto del canal y su taberna', 'puerto')
+    pt(945, 919, 'Puerto del canal y su taberna', 'puerto')
     pt(1048, 905, 'Aserradero de Marl', 'aserradero')
     pt(1135, 915, 'Cementerio de barcazas', 'cementerio')
-    pt(1265, 860, 'Casa de los tres hogares', 'tres-hogares')
+    pt(1260, 842, 'Casa de los tres hogares', 'tres-hogares')
     pt(1322, 833, 'Dársena de la compuerta', 'darsena')
     pt(1395, 808, 'Astillero de Hesta', 'astillero')
-    pt(790, 866, 'El Ahorcado y su foso', 'ahorcado')
+    pt(807, 880, 'El Ahorcado y su foso', 'ahorcado')
     pt(1065, 420, 'Calle de los sastres: Velstane', 'sastres')
     pt(1170, 585, 'Registro de Canales', 'registro')
     # ---- del canon (plano de la Guía del mundo)
@@ -95,7 +95,7 @@ def construir():
     pt(1295, 530, 'Edificio de Intercambio', 'intercambio')
     pt(1045, 552, 'Plaza de la Vieja Ciudad', 'plaza-vieja')
     pt(1152, 650, 'Cantón de la Ortodoxia', 'ortodoxia')
-    pt(915, 985, 'Al sur: puesto de control y Luthadel', 'puesto-control')
+    pt(902, 978, 'Al sur: puesto de control y Luthadel', 'puesto-control')
     return m
 
 

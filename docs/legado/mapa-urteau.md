@@ -61,7 +61,7 @@ Fuentes:
 | 2 | `mercado` | Mercado de los Surcos | En el fondo de un canal seco, en los barrios bajos. Están el leñero (puesto de la ceniza), el pescadero, los matones de Brannoc y el arco de los animales. | J (ids 47, 251); `misiones-pella.md`; mapa `mercado-surcos` |
 | 3 | `tenerias` | Callejón de las tenerías | Detrás de las tenerías, entre el mercado y el canal grande, con el canal al fondo. Allí murió Tobi, y hubo pelea con los del ojo. Bajo la tenería cerrada se reúne la célula de Hadrin. | J (id 367); `misiones-pella.md`; mapa `callejon-tenerias` |
 | 4 | `almacen-quemado` | Solar del almacén quemado | «Un solar entre dos tenerías, en los surcos, el de la valla caída»: el almacén de los Hijos de la Ceniza. | E: `misiones-hijos.md`, `misiones-pella.md` |
-| 5 | `puerto` | Puerto del canal y su taberna | Zona de pescadores con barcos amarrados y almacenes. Está la taberna de pescadores, con el tabernero que tomó a Jacks por el Ministerio. Canal abajo del astillero. | J (ids 113, 182) |
+| 5 | `puerto` | Puerto del canal y su taberna | En la orilla oeste del canal grande, entre casas apiñadas: zona de pescadores con barcos amarrados y almacenes. Está la taberna de pescadores, con el tabernero que tomó a Jacks por el Ministerio. Canal abajo del astillero. | J (ids 113, 182) |
 | 6 | `aserradero` | Aserradero de Marl | Da al canal grande. Al este quedan los surcos secos y el cementerio. | E: `mision-barcaza-materiales.md` |
 | 7 | `cementerio` | Cementerio de barcazas | Donde el surco se ensancha: barcazas varadas, con Oslen, los Merrin y la barcaza enterrada. En el borde está la caseta de la guarnición, con su campana. | E: `mision-barcaza-materiales.md` |
 | 8 | `tres-hogares` | Casa de los tres hogares | Casa de vecinos torcida, apoyada en el muro del canal grande. Viven Tamsa, los Corrin y Oslo, arriba. Tiene el desagüe del muro. | E: `misiones-hijos.md` |
@@ -76,7 +76,11 @@ Fuentes:
 | 17 | `intercambio` | Edificio de Intercambio | — | C: Guía L.48 |
 | 18 | `plaza-vieja` | Plaza de la Vieja Ciudad | — | C: Guía L.48 |
 | 19 | `ortodoxia` | Cantón de la Ortodoxia | — | C: Guía L.48 |
-| 20 | `puesto-control` | Al sur: puesto de control y Luthadel | Una viga cruza el canal y hay una caseta de piedra en la orilla norte. Desde allí hay 21 días hasta Luthadel. | C: Legado L.40 / PDF 43, L.43 / PDF 46; `mision-barcaza-licencia.md` |
+| 20 | `puesto-control` | Al sur: puesto de control y Luthadel | Una viga cruza el canal y hay una caseta de piedra en la orilla (en el plano, la oeste: ahí el canal baja de norte a sur). Desde allí hay 21 días hasta Luthadel. | C: Legado L.40 / PDF 43, L.43 / PDF 46; `mision-barcaza-licencia.md` |
+
+**Recolocados el 17 dic 2026** (Xavi vio «una taberna en el agua»): el 5, el 20, el 8 y el 11 quedaban a menos de 6 px del agua o
+dentro de un surco seco, y en el móvil el marcador tapaba el canal. Ahora el 5 y el 20 están en la orilla oeste, el 8 en la manzana
+del muro y el 11 en la primera manzana junto a Las Gradas. Hay que reimportar el JSON.
 
 Rótulos de campaña: «Canal grande» y «Barrio de los toneleros». Del libro quedan «Pozo del Mercado», «Las Gradas» y «Calle del
 Arroyo del Oeste».
